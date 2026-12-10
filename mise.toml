@@ -1,0 +1,8 @@
+# The tools that check the patches. None of them reaches a ruby, so each
+# is asked for by a range, not pinned.
+[tools]
+# Runs bin/check and the tests, and compiles their C with its mkmf.
+ruby = "4.0"
+# The REUSE tool, which checks the licensing of every file.
+python = "3"
+"pipx:reuse" = "6"

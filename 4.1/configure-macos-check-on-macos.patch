@@ -1,0 +1,25 @@
+Subject: Check the macOS version only for a macOS target
+
+configure refuses a Darwin target whose MAC_OS_X_VERSION_MIN_REQUIRED
+is below 10.6. An iOS target is Darwin too, and the iOS SDK's
+AvailabilityMacros.h, given no macOS deployment target, sets that macro
+to 10.5, so configure stops with "Unsupported OS X version is
+required". The patch keeps the check where a macOS deployment target
+is set, in the generated configure.
+
+Platforms: ios
+Sources:
+- Ruby's configure.ac, lines 439 to 451 at 4.1.0-preview1, from ruby/ruby 3e96f16643
+- The iOS SDK's AvailabilityMacros.h, lines 96 to 111
+---
+--- a/configure
++++ b/configure
+@@ -8567,7 +8567,7 @@
+     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+ /* end confdefs.h.  */
+ #include <AvailabilityMacros.h>
+-	#if MAC_OS_X_VERSION_MIN_REQUIRED < __MAC_10_6
++	#if defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && MAC_OS_X_VERSION_MIN_REQUIRED < __MAC_10_6
+ 	#error pre OS X 10.6
+ 	[!<===== pre OS X 10.6 =====>]
+ 	#endif

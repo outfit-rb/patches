@@ -1,0 +1,32 @@
+# The patches each platform's ruby takes, in the order they apply, by
+# their file names in this folder without .patch.
+ios:
+  - psych-given-libyaml
+  - vm-dump-without-system
+  - ruby-embed-libruby-path
+  - configure-macos-check-on-macos
+  - file-getgroups-failure
+  - setproctitle-phones
+  - load-linked-extensions
+android:
+  - psych-given-libyaml
+  - configure-android-target-once
+  - configure-android-unversioned-libruby
+  - openssl-android-default-cert-file
+  - ruby-embed-libruby-path
+  - ruby-embed-source-path
+  - prism-embed-source-path
+  - umask-permission-bits
+  - process-android-unprivileged-ids
+  - dir-iftodt
+  - compilers-android-tls-alias
+  - setproctitle-phones
+  - load-linked-extensions
+x64-mingw-ucrt:
+  - ruby-windows-script-name-encoding
+  - ruby-windows-load-path-encoding
+  - openssl-windows-winsock-first
+aarch64-mingw-ucrt:
+  - ruby-windows-script-name-encoding
+  - ruby-windows-load-path-encoding
+  - openssl-windows-winsock-first
