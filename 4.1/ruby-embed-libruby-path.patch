@@ -6,26 +6,34 @@ that file sits in a folder of native libraries alone, and an iOS app may
 keep Ruby's library anywhere in its bundle. The patch adds
 ruby_embed_libruby_path: a program that embeds Ruby may set it, before
 Ruby starts, to the path Ruby should take in place of dladdr's answer.
+It is defined between RUBY_SYMBOL_EXPORT_BEGIN and RUBY_SYMBOL_EXPORT_END,
+as Ruby marks every symbol libruby exports, so that a program can set it
+in a shared libruby as in a static one.
 
 Platforms: ios, android
 Sources:
-- Ruby's ruby.c, runtime_libruby_path, lines 594 to 663 at 4.1.0-preview1
+- Ruby's ruby.c, runtime_libruby_path, lines 594 to 663 at 4.1.0-preview2
+- Ruby's include/ruby/internal/dllexport.h, RUBY_SYMBOL_EXPORT_BEGIN, at 4.1.0-preview2
 ---
 --- a/ruby.c
 +++ b/ruby.c
-@@ -642,6 +642,9 @@
+@@ -589,6 +589,10 @@
+ 
+ void ruby_init_loadpath(void);
+ 
++RUBY_SYMBOL_EXPORT_BEGIN
++const char *ruby_embed_libruby_path;
++RUBY_SYMBOL_EXPORT_END
++
+ #if defined(LOAD_RELATIVE)
+ static VALUE
+ runtime_libruby_path(void)
+@@ -642,6 +646,8 @@
      VALUE fname, path;
      const void* addr = (void *)(VALUE)expand_include_path;
  
-+    extern const char *ruby_embed_libruby_path;
 +    if (ruby_embed_libruby_path) return rb_str_new_cstr(ruby_embed_libruby_path);
 +
      if (!dladdr((void *)addr, &dli)) {
          return rb_str_new(0, 0);
      }
-@@ -3342,3 +3345,5 @@
-     ;
- RUBY_SYMBOL_EXPORT_END
- #endif
-+
-+const char *ruby_embed_libruby_path;
