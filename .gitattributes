@@ -1,0 +1,3 @@
+# Patch files keep their bytes as written on every system: git apply
+# matches them against Ruby's source, which has LF line endings.
+*.patch -text
