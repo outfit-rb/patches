@@ -1,6 +1,6 @@
 # The Ruby source each series of this folder is proven to apply to, by
-# bin/check: a snapshot of Ruby's master, at the revision it names, by
-# the SHA-256 of the tarball as downloaded.
-revision: fa7fcd4952
-url: https://github.com/setdef/Fledge/releases/download/inputs-ruby-master-20261208-fa7fcd4952/snapshot-master.tar.gz
-sha256: 865470509bd4c70a896b3a6f0b799c368ca61c8eb1b74dd3b287cf5d03f24141
+# bin/check: Ruby's newest release of this line, at the revision it
+# names, as Ruby publishes its tarball, by that tarball's SHA-256.
+revision: 30054fe83a
+url: https://cache.ruby-lang.org/pub/ruby/4.1/ruby-4.1.0-preview2.tar.gz
+sha256: 1a7e6b5f74dd41f4ead4b7a5834a7bd824dbb9dccc44c209a94d890872eece4c
