@@ -1,0 +1,54 @@
+Subject: Let OpenSSL find its CA certificates in an Android app
+
+OpenSSL reads SSL_CERT_FILE, and the variable a portable ruby sets
+before it loads openssl.so, only through ossl_safe_getenv, which
+refuses every variable in a process whose AT_SECURE is set, as every
+Android app's is. The patch adds default_cert_file.c, which answers
+X509_get_default_cert_file with the file PORTABLE_RUBY_SSL_CERT_FILE
+names, and links the extension with the linker's --wrap of that
+function, after its configuration's checks, so that none of them links
+it.
+
+Platforms: android
+Sources:
+- OpenSSL, crypto/uid.c, OPENSSL_issetugid, at 3.5.10
+---
+--- a/ext/openssl/extconf.rb
++++ b/ext/openssl/extconf.rb
+@@ -202,5 +202,6 @@
+ append_ldflags(extldflags.split) if extldflags
+ 
+ create_header
++$DLDFLAGS << " -Wl,--wrap=X509_get_default_cert_file"
+ create_makefile("openssl")
+ Logging::message "Done.\n"
+--- /dev/null
++++ b/ext/openssl/default_cert_file.c
+@@ -0,0 +1,27 @@
++/*
++ * OpenSSL's default CA certificates on Android, compiled into the openssl
++ * extension, where OpenSSL is linked in.
++ *
++ * OpenSSL reads its environment only through ossl_safe_getenv, which
++ * refuses it in a process whose AT_SECURE is set (crypto/uid.c,
++ * OPENSSL_issetugid, at 3.5.10), and every Android app inherits AT_SECURE
++ * from zygote. So OpenSSL would trust only the file compiled into it, the
++ * build machine's. The extension is linked with
++ * --wrap=X509_get_default_cert_file (extconf.rb), which sends OpenSSL's
++ * every call of that function here: the file PORTABLE_RUBY_SSL_CERT_FILE
++ * names, read with getenv, which AT_SECURE does not stop, or else
++ * OpenSSL's own default.
++ */
++
++#include <stdlib.h>
++
++const char *__real_X509_get_default_cert_file(void);
++const char *__wrap_X509_get_default_cert_file(void);
++
++const char *
++__wrap_X509_get_default_cert_file(void)
++{
++    const char *named = getenv("PORTABLE_RUBY_SSL_CERT_FILE");
++
++    return named != NULL && named[0] != '\0' ? named : __real_X509_get_default_cert_file();
++}

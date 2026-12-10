@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Every gate of this repository, before a push:
+#
+#   mise x -- ruby bin/check
+#
+# runs the tests; applies each platform's series of each line of patches,
+# in order, to the Ruby source the line's source.yml pins, downloaded
+# into tmp/ once and checked against its SHA-256; and checks the
+# licensing with the REUSE tool. It stops at the first gate that fails.
+require "digest"
+require "fileutils"
+require "net/http"
+require "tmpdir"
+require "uri"
+require "yaml"
+require_relative "../lib/series"
+
+ROOT = File.expand_path("..", __dir__)
+Dir.chdir(ROOT)
+
+def run(*command)
+  system(*command) or abort "bin/check: #{command.join(' ')} failed"
+end
+
+# The file +url+ serves, following redirects, into +path+, with a word on
+# standard error first and a time limit on each request.
+def download(url, path, redirects: 5)
+  warn "Downloading #{url}" if redirects == 5
+  uri = URI(url)
+  Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 30, read_timeout: 120) do |http|
+    http.request_get(uri) do |response|
+      case response
+      when Net::HTTPRedirection
+        abort "bin/check: too many redirects for #{url}" if redirects.zero?
+        return download(response["location"], path, redirects: redirects - 1)
+      when Net::HTTPSuccess
+        File.open(path, "wb") { |file| response.read_body { |chunk| file.write(chunk) } }
+      else
+        abort "bin/check: #{url} answered #{response.code}"
+      end
+    end
+  end
+end
+
+# The source +pin+ names, unpacked into a fresh folder of +work+.
+def source(pin, work)
+  tarball = File.join(ROOT, "tmp", "#{pin.fetch('sha256')}.tar.gz")
+  FileUtils.mkdir_p(File.dirname(tarball))
+  download(pin.fetch("url"), tarball) unless File.file?(tarball) && Digest::SHA256.file(tarball).hexdigest == pin.fetch("sha256")
+  actual = Digest::SHA256.file(tarball).hexdigest
+  abort "bin/check: #{pin.fetch('url')} has SHA-256 #{actual}, not #{pin.fetch('sha256')}" unless actual == pin.fetch("sha256")
+
+  folder = File.join(work, "source")
+  FileUtils.mkdir_p(folder)
+  run("tar", "-xzf", tarball, "-C", folder, "--strip-components=1")
+  folder
+end
+
+run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
+
+Dir.glob("[0-9]*.[0-9]*").select { |path| File.directory?(path) }.sort.each do |line|
+  pin = YAML.safe_load_file(File.join(line, "source.yml"))
+  Dir.mktmpdir("patches") do |work|
+    pristine = source(pin, work)
+    YAML.safe_load_file(File.join(line, "series.yml")).each_key do |platform|
+      tree = File.join(work, platform)
+      FileUtils.cp_r(pristine, tree)
+      series = Series.load(line, platform)
+      series.apply(tree)
+      puts "#{line}: #{platform}'s #{series.patches.size} patches apply to #{pin.fetch('revision')}"
+    rescue Series::Failure => e
+      abort "bin/check: #{line}: #{e.message}"
+    end
+  end
+end
+
+run("reuse", "lint")
+puts "bin/check passed"

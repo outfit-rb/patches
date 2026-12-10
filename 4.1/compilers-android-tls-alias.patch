@@ -1,0 +1,25 @@
+Subject: Give no second name to a thread-local variable on Android
+
+Ruby's master since 6e9bc8ee97 gives ruby_current_ec, a thread-local
+variable, a second name by an alias, for profilers. The NDK's clang
+compiles a thread-local variable for an API level below 29 with
+emulated TLS, as __emutls_v.ruby_current_ec, so the alias names a
+symbol no object defines, and the ruby program's link refuses libruby.
+The patch makes the macro the one Ruby has where it gives no second
+name.
+
+Platforms: android
+Sources:
+- Ruby's internal/compilers.h, RUBY_DEBUG_EXPORT_TLS, and vm.c, at 6e9bc8ee97
+---
+--- a/internal/compilers.h
++++ b/internal/compilers.h
+@@ -117,7 +117,6 @@
+ #endif
+ #define RUBY_DEBUG_EXPORT(name, target) \
+     RUBY_DEBUG_EXPORT_DECL(__typeof__(target) name, target)
+-#define RUBY_DEBUG_EXPORT_TLS(name, target) \
+-    RUBY_DEBUG_EXPORT_DECL(RB_THREAD_LOCAL_SPECIFIER __typeof__(target) name, target)
++#define RUBY_DEBUG_EXPORT_TLS(name, target) /* not supported */
+ 
+ #endif /* INTERNAL_COMPILERS_H */

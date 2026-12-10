@@ -1,0 +1,38 @@
+Subject: Give umask(2) only a mask's permission bits
+
+File.umask, and the umask: option of Process.spawn, #exec, and #system,
+pass the mask they are given to umask(2) as it is, so umask: -1 passes
+every bit set. Linux keeps a mask's permission bits and drops the rest.
+Built with -D_FORTIFY_SOURCE=2, as Ruby builds, bionic sends a umask
+whose argument is not a constant to __umask_chk, which aborts the
+process for a mask with any bit beyond 0777. The patch keeps the
+permission bits before the call, as Linux would.
+
+Platforms: android
+Sources:
+- Ruby's process.c, rb_execarg_run_options, line 3441, and file.c, rb_file_s_umask, line 4485, at 4.1.0-preview1
+- Linux, kernel/sys.c, lines 1906 to 1910 at v6.12
+- bionic, libc/include/bits/fortify/stat.h, lines 36 to 47, and libc/bionic/fortify.cpp, lines 400 to 406, at 731631f
+---
+--- a/process.c
++++ b/process.c
+@@ -3445,7 +3445,7 @@
+ 
+     if (eargp->umask_given) {
+         mode_t mask = eargp->umask_mask;
+-        mode_t oldmask = umask(mask); /* never fail */ /* async-signal-safe */
++        mode_t oldmask = umask(mask & 0777); /* never fail */ /* async-signal-safe */
+         if (sargp) {
+             sargp->umask_given = 1;
+             sargp->umask_mask = oldmask;
+--- a/file.c
++++ b/file.c
+@@ -5181,7 +5181,7 @@
+         umask(omask);
+         break;
+       case 1:
+-        omask = umask(NUM2MODET(argv[0]));
++        omask = umask(NUM2MODET(argv[0]) & 0777);
+         break;
+       default:
+         rb_error_arity(argc, 0, 1);

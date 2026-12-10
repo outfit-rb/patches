@@ -1,0 +1,25 @@
+Subject: Read each directory entry's type from d_type where IFTODT is missing
+
+dir.c reads an entry's type from readdir's d_type only where the C
+library defines IFTODT, and bionic defines DT_UNKNOWN but not IFTODT,
+so Ruby on Android stats every entry a glob reads. That stat takes the
+entry's path with the base's own path before it, so a Dir opened by a
+relative path found nothing. The patch defines IFTODT as glibc does.
+
+Platforms: android
+Sources:
+- Ruby's dir.c, lines 229 to 233 and 3127 to 3135 at 4.1.0-preview1
+- bionic, libc/include/dirent.h at 731631f
+---
+--- a/dir.c
++++ b/dir.c
+@@ -220,6 +220,9 @@
+ # define IF_NORMALIZE_UTF8PATH(something) /* nothing */
+ #endif
+ 
++#if !defined(IFTODT) && defined(DT_UNKNOWN)
++# define IFTODT(mode) (((mode) & 0170000) >> 12)
++#endif
+ #if defined(IFTODT) && defined(DT_UNKNOWN)
+ # define EMULATE_IFTODT 0
+ #else

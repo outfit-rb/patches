@@ -1,0 +1,49 @@
+Subject: Let an Android embedder name the file Prism reads for a path
+
+On Android a gem's command can only be a link to a program the app may
+run, such as the ruby program, so the Ruby file RubyGems wrote for it
+has to be kept apart. The patch adds ruby_embed_source_path, a function
+a program that embeds Ruby may set: where Prism reads a Ruby file
+(pm_load_file, through which the main script, load, require, and
+RubyVM::InstructionSequence.compile_file read theirs), it may write the
+path of another file to read. The path asked for stays the file's name
+in __FILE__, $0, backtraces, and messages. The lines compile for
+Android alone. 4096 bytes is PATH_MAX on Linux and Android.
+
+Platforms: android
+Sources:
+- Ruby's prism_compile.c, pm_load_file, lines 11034 to 11080 at 4.1.0-preview1
+---
+--- a/prism_compile.c
++++ b/prism_compile.c
+@@ -1,3 +1,7 @@
++#ifdef __ANDROID__
++#include <stddef.h>
++int (*ruby_embed_source_path)(const char *, char *, size_t);
++#endif
+ #include "prism.h"
+ #include "prism_compile.h"
+ #include "internal/string.h"
+@@ -11182,7 +11186,12 @@
+ pm_load_file(pm_parse_result_t *result, VALUE filepath, bool load_error)
+ {
+     pm_source_init_result_t init_result;
+-    result->source = pm_source_mapped_new(RSTRING_PTR(filepath), O_RDONLY | O_NONBLOCK, &init_result);
++    const char *source_path = RSTRING_PTR(filepath);
++#ifdef __ANDROID__
++    char embed_source[4096];
++    if (ruby_embed_source_path && ruby_embed_source_path(source_path, embed_source, sizeof embed_source)) source_path = embed_source;
++#endif
++    result->source = pm_source_mapped_new(source_path, O_RDONLY | O_NONBLOCK, &init_result);
+ 
+     if (init_result == PM_SOURCE_INIT_SUCCESS) {
+         pm_options_frozen_string_literal_init(result->options);
+@@ -11197,7 +11206,7 @@
+         struct load_from_fd_args args = {
+             .path = filepath,
+             .open_mode = O_RDONLY | O_NONBLOCK,
+-            .fd = rb_cloexec_open(RSTRING_PTR(filepath), args.open_mode, 0),
++            .fd = rb_cloexec_open(source_path, args.open_mode, 0),
+             .io = Qnil,
+         };
+         if (args.fd == -1) goto error_generic;

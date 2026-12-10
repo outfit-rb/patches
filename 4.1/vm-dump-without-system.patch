@@ -1,0 +1,25 @@
+Subject: Compile vm_dump.c where the C library has no system()
+
+When Ruby crashes, vm_dump.c starts the command RUBY_ON_BUG names with
+system(). iOS has no system(), and configure is told so
+(ac_cv_func_system=no); the patch calls it only where configure found
+it, and otherwise answers as a failed call.
+
+Platforms: ios
+Sources:
+- xord/cruby, Rakefile, lines 299 to 310 at 11d62c4
+---
+--- a/vm_dump.c
++++ b/vm_dump.c
+@@ -1388,7 +1388,11 @@
+     if (cmd) {
+         char buf[0x100];
+         snprintf(buf, sizeof(buf), "%s %"PRI_PIDT_PREFIX"d", cmd, getpid());
++#if defined(HAVE_SYSTEM)
+         int r = system(buf);
++#else
++        int r = -1;
++#endif
+         if (r == -1) {
+             snprintf(buf, sizeof(buf), "Launching RUBY_ON_BUG command failed.");
+         }

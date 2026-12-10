@@ -1,0 +1,8 @@
+#!/bin/sh
+# Installs the tools mise.toml asks for. A C compiler, which the tests
+# compile patched C with, and git, which applies the patches, are the
+# computer's own.
+set -e
+cd "$(dirname "$0")/.."
+mise trust -q mise.toml
+mise install

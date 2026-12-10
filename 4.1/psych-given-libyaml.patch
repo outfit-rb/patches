@@ -1,0 +1,22 @@
+Subject: Build psych against the libyaml a build names
+
+psych's extconf.rb asks pkg-config for yaml-0.1 before it takes the
+folder --with-libyaml-dir names, so a cross build compiles psych against
+the build machine's libyaml (Homebrew's, on a Mac) in place of the one
+built for the target. The patch skips pkg-config's answer.
+
+Platforms: ios, android
+Sources:
+- xord/cruby, Rakefile, lines 312 to 317 at 11d62c4, which makes the same change
+---
+--- a/ext/psych/extconf.rb
++++ b/ext/psych/extconf.rb
+@@ -60,7 +60,7 @@
+   $LOCAL_LIBS.prepend("$(LIBYAML) ")
+ 
+   # default to pre-installed libyaml
+-elsif pkg_config('yaml-0.1')
++elsif false
+   # found with pkg-config
+ else
+   dir_config('libyaml')

@@ -1,0 +1,37 @@
+Subject: Give Ruby's own $LOAD_PATH entries UTF-8 under every code page
+
+Ruby makes its own $LOAD_PATH entries, from the folder its DLL is in, as
+strings with no encoding, and on Windows converts each from UTF-8 to the
+locale's encoding. Where the locale cannot hold a folder's name, the
+entry keeps no encoding, and every path made from it cannot be joined
+with a UTF-8 path outside ASCII, as Bundler joins them. That loop runs
+only where the locale's encoding is not UTF-8, so under code page 65001,
+or with no console, every entry stays without one. The patch runs the
+loop whatever the locale, and gives an entry the locale cannot hold
+UTF-8, its encoding.
+
+Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
+Sources:
+- Ruby's ruby.c, ruby_init_loadpath and process_options
+- Ruby's localeinit.c, locale_charmap
+---
+--- a/ruby.c
++++ b/ruby.c
+@@ -2548,7 +2548,7 @@
+     }
+ #endif
+     rb_obj_freeze(opt->script_name);
+-    if (IF_UTF8_PATH(uenc != lenc, 1)) {
++    if (IF_UTF8_PATH(true, 1)) {
+         rb_len_t i;
+         VALUE load_path = box->load_path;
+         const ID id_initial_load_path_mark = INITIAL_LOAD_PATH_MARK;
+@@ -2560,7 +2560,7 @@
+             int mark = rb_attr_get(path, id_initial_load_path_mark) == path;
+ #if UTF8_PATH
+             VALUE newpath = rb_str_conv_enc(path, uenc, lenc);
+-            if (newpath == path) continue;
++            if (newpath == path && !(newpath = copy_str(path, uenc, !mark))) continue;
+             path = newpath;
+ #else
+             if (!(path = copy_str(path, lenc, !mark))) continue;
