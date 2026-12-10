@@ -8,23 +8,31 @@ a program that embeds Ruby may set: where Prism reads a Ruby file
 RubyVM::InstructionSequence.compile_file read theirs), it may write the
 path of another file to read. The path asked for stays the file's name
 in __FILE__, $0, backtraces, and messages. The lines compile for
-Android alone. 4096 bytes is PATH_MAX on Linux and Android.
+Android alone. 4096 bytes is PATH_MAX on Linux and Android. The pointer
+is defined between RUBY_SYMBOL_EXPORT_BEGIN and RUBY_SYMBOL_EXPORT_END,
+as Ruby marks every symbol libruby exports, so that a program can set it
+in a shared libruby.
 
 Platforms: android
 Sources:
-- Ruby's prism_compile.c, pm_load_file, lines 11034 to 11080 at 4.1.0-preview1
+- Ruby's prism_compile.c, pm_load_file, lines 11066 to 11110 at 4.1.0-preview2
 ---
 --- a/prism_compile.c
 +++ b/prism_compile.c
-@@ -1,3 +1,7 @@
+@@ -5,6 +5,12 @@
+ 
+ #include <fcntl.h>
+ 
 +#ifdef __ANDROID__
-+#include <stddef.h>
++RUBY_SYMBOL_EXPORT_BEGIN
 +int (*ruby_embed_source_path)(const char *, char *, size_t);
++RUBY_SYMBOL_EXPORT_END
 +#endif
- #include "prism.h"
- #include "prism_compile.h"
- #include "internal/string.h"
-@@ -11182,7 +11186,12 @@
++
+ /**
+  * This compiler defines its own concept of the location of a node. We do this
+  * because we want to pair line information with node identifier so that we can
+@@ -11066,7 +11072,12 @@
  pm_load_file(pm_parse_result_t *result, VALUE filepath, bool load_error)
  {
      pm_source_init_result_t init_result;
@@ -38,7 +46,7 @@ Sources:
  
      if (init_result == PM_SOURCE_INIT_SUCCESS) {
          pm_options_frozen_string_literal_init(result->options);
-@@ -11197,7 +11206,7 @@
+@@ -11081,7 +11092,7 @@
          struct load_from_fd_args args = {
              .path = filepath,
              .open_mode = O_RDONLY | O_NONBLOCK,
