@@ -3,12 +3,12 @@ Subject: Link the openssl extension with Winsock before Ruby's DLL
 Ruby's DLL exports recv, send, connect, and Winsock's other socket
 functions under their own names, as its rb_w32_ functions, which take a
 file descriptor. OpenSSL, linked statically into openssl.so, calls them
-with a socket. mkmf names Ruby's import library before ws2_32, and LLD,
-the linker of MSYS2's CLANGARM64, binds each name to the first library
-that defines it, so every TLS connection failed with ENOTSOCK. The patch
-names ws2_32 among the extension's local libraries, which mkmf puts
-before Ruby's. GNU ld, UCRT64's, binds a name to the first library after
-the file that needs it, so x64's openssl.so imports the same either way.
+with a socket. mkmf names Ruby's import library before ws2_32, and the
+ARM64 openssl.so that LLD, the linker of MSYS2's CLANGARM64, linked
+imported those functions from Ruby's DLL, so every TLS connection failed
+with ENOTSOCK. The patch names ws2_32 among the extension's local
+libraries, which mkmf puts before Ruby's. The x64 openssl.so that GNU ld,
+UCRT64's linker, linked imported them from WS2_32.dll without it.
 
 Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
 Sources:
