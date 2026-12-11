@@ -1,0 +1,38 @@
+# One platform's series of patches from one line of this repository,
+# applied, in order, to a tree of Ruby's source with `git apply`, which
+# applies a patch only where every line of its context matches, and
+# changes nothing when it can't apply a patch whole.
+class Series
+  # Raised when a line of patches has no series for a platform, or when
+  # git can't apply a patch. Its message has the line and platform, or
+  # the patch, the source tree, and what git printed.
+  class Failure < StandardError
+  end
+
+  # The absolute paths of the series' patch files, in the order to apply
+  # them.
+  attr_reader patches: Array[String]
+
+  # The series of +platform+ in the line folder +line+, such as
+  # <tt>"patches/4.1"</tt>, as its <tt>series.yml</tt> lists it. A
+  # relative +line+ is taken from the current working directory.
+  #
+  # Raises Failure when <tt>series.yml</tt> has no list for +platform+,
+  # and raises as <tt>YAML.safe_load_file</tt> does when that file is
+  # missing or isn't YAML. Doesn't check that the patch files exist;
+  # #apply raises Failure for a missing one.
+  #
+  #   Series.load("patches/4.1", "android").patches.size # => 13
+  def self.load: (String line, String platform) -> Series
+
+  # A series of the patch files +patches+, applied in the order given.
+  def initialize: (Array[String] patches) -> void
+
+  # Applies each patch, in order, to the source tree +source+, checking
+  # first that git can apply it whole. Runs <tt>git</tt> in +source+, which
+  # doesn't have to be a git repository.
+  #
+  # Raises Failure at the first patch git can't apply, leaving the ones
+  # before it applied and that one unapplied. Returns the patches.
+  def apply: (String source) -> Array[String]
+end
