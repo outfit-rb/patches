@@ -4,10 +4,10 @@ rb_group_member, which File::Stat#readable?, #writable?, #executable?,
 and #grpowned? ask about a file of another group, takes what
 getgroups(0, NULL) returns for a count, -1 too, and ALLOCV_N then
 raises ArgumentError ("malloc: possible integer overflow"). In an iOS
-app getgroups fails with EINVAL: Ruby builds on Darwin with
-_DARWIN_C_SOURCE, which selects Libc's getgroups, and that one fails
-when getpwuid finds no user for the process, as an iOS app's finds
-none. The patch answers that the process is in no other group, as
+app in the Simulator getgroups fails with EINVAL: Ruby builds on Darwin
+with _DARWIN_C_SOURCE, which selects Libc's getgroups, and that one
+fails when getpwuid finds no user for the process, as an app's finds
+none in the Simulator. The patch answers that the process is in no other group, as
 file.c answers where there is no getgroups, so the check goes on to the
 file's permission bits for others.
 
