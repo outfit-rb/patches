@@ -1,0 +1,34 @@
+Subject: Read the default CA certificate file from PORTABLE_RUBY_SSL_CERT_FILE
+
+OpenSSL takes its default CA certificate file from SSL_CERT_FILE, when
+it is set, and otherwise from the folder compiled into it, which holds
+none of a ruby's certificates. A ruby's openssl.rb sets a variable to
+the ruby's CA certificate file before it loads openssl.so, in ENV, which
+every process the ruby starts inherits, so in SSL_CERT_FILE that file
+would be what every other program's OpenSSL trusts too. The patch
+renames the variable to PORTABLE_RUBY_SSL_CERT_FILE, as rv-ruby renames
+it, which no other program's OpenSSL reads. This OpenSSL then reads
+SSL_CERT_FILE no more; a ruby's openssl.rb sets PORTABLE_RUBY_SSL_CERT_FILE
+to the file SSL_CERT_FILE holds, when it is set.
+
+Platforms: ios, android, x64-mingw-ucrt, aarch64-mingw-ucrt, x86_64-linux-musl, aarch64-linux-musl
+Sources:
+- OpenSSL, include/internal/common.h, X509_CERT_FILE_EVP, line 97 at 3.5.10
+- rv-ruby, Formula/rv-portable-openssl.rb, line 77 at 7a0e584a71
+SPDX-SnippetBegin
+SPDX-License-Identifier: BSD-2-Clause
+SPDX-SnippetCopyrightText: Homebrew contributors
+SPDX-SnippetComment: Adapted from rv-ruby's Formula/rv-portable-openssl.rb (line 77) at spinel-coop/rv-ruby 7a0e584a71246aaaf5572547b53670267935aaed, which makes the same change with Homebrew's inreplace.
+---
+--- a/include/internal/common.h
++++ b/include/internal/common.h
+@@ -94,7 +94,7 @@
+ #endif
+ 
+ #define X509_CERT_DIR_EVP "SSL_CERT_DIR"
+-#define X509_CERT_FILE_EVP "SSL_CERT_FILE"
++#define X509_CERT_FILE_EVP "PORTABLE_RUBY_SSL_CERT_FILE"
+ #define CTLOG_FILE_EVP "CTLOG_FILE"
+ 
+ /* size of string representations */
+SPDX-SnippetEnd

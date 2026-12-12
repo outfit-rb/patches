@@ -1,0 +1,20 @@
+# The patches each platform's OpenSSL takes, in the order they apply, by
+# their file names in this folder without .patch.
+ios:
+  - portable-ruby-ssl-cert-file
+android:
+  - portable-ruby-ssl-cert-file
+x64-mingw-ucrt:
+  - portable-ruby-ssl-cert-file
+aarch64-mingw-ucrt:
+  - portable-ruby-ssl-cert-file
+arm64-darwin:
+  - system-default-cert-paths
+x86_64-linux:
+  - system-default-cert-paths
+aarch64-linux:
+  - system-default-cert-paths
+x86_64-linux-musl:
+  - portable-ruby-ssl-cert-file
+aarch64-linux-musl:
+  - portable-ruby-ssl-cert-file

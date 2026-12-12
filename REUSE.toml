@@ -14,7 +14,10 @@ SPDX-FileCopyrightText = "2026 setdef"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 # The patches, which change the source of every ruby built with them.
+# It aggregates with what a patch says itself, so a snippet of another
+# project's code keeps its own license.
 [[annotations]]
 path = "**/*.patch"
+precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 setdef"
 SPDX-License-Identifier = "MIT-0"

@@ -1,0 +1,68 @@
+Subject: Look for the default CA certificates where the computer keeps them
+
+OpenSSL looks for its default CA certificate file and folder at paths
+compiled into it, and computers keep their CA certificates at different
+paths. The patch has X509_get_default_cert_file answer the first of four
+files where computers keep their CA certificates that the process can
+read, and X509_get_default_cert_dir the first of two folders, each time
+a program asks, as jdx/ruby's OpenSSL does, and the compiled-in path
+when it can read none of them. So a ruby's OpenSSL trusts the computer's
+CA certificates, as the computer's programs do. OpenSSL still takes
+the file in SSL_CERT_FILE, and the folder in SSL_CERT_DIR, in their
+place when they are set. Windows keeps the code it had.
+
+Platforms: arm64-darwin, x86_64-linux, aarch64-linux
+Sources:
+- OpenSSL, crypto/x509/x509_def.c, X509_get_default_cert_dir and X509_get_default_cert_file, lines 88 to 106 at 3.5.10
+- jdx/ruby, libexec/package.rb, patch_openssl_cert_lookup, at ad498b278b
+SPDX-SnippetBegin
+SPDX-License-Identifier: BSD-2-Clause
+SPDX-SnippetCopyrightText: Homebrew contributors
+SPDX-SnippetCopyrightText: Jeff Dickey
+SPDX-SnippetComment: Ported from jdx/ruby's libexec/package.rb (patch_openssl_cert_lookup), which jdx/ruby's commit 7cb40f27cb added, as it stands at ad498b278b97f1c631e3e6db5aafee01ab326901, the commit of its release 4.1.0-preview1-1. The C it writes is unchanged, except that the port leaves out its reads of JDX_RUBY_SSL_CERT_FILE and JDX_RUBY_SSL_CERT_DIR.
+---
+--- a/crypto/x509/x509_def.c
++++ b/crypto/x509/x509_def.c
+@@ -9,6 +9,7 @@
+ 
+ #include <stdio.h>
+ #include "internal/e_os.h"
++#include <unistd.h>
+ #include "internal/cryptlib.h"
+ #include "internal/thread_once.h"
+ #include <openssl/crypto.h>
+@@ -91,6 +92,15 @@
+     RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
+     return x509_cert_dirptr;
+ #else
++    static const char *system_cert_dirs[] = {
++        "/etc/ssl/certs",
++        "/etc/pki/tls/certs",
++        NULL
++    };
++    for (int i = 0; system_cert_dirs[i] != NULL; i++) {
++        if (access(system_cert_dirs[i], R_OK) == 0)
++            return system_cert_dirs[i];
++    }
+     return X509_CERT_DIR;
+ #endif
+ }
+@@ -101,6 +111,17 @@
+     RUN_ONCE(&openssldir_setup_init, do_openssldir_setup);
+     return x509_cert_fileptr;
+ #else
++    static const char *system_cert_files[] = {
++        "/etc/ssl/certs/ca-certificates.crt",
++        "/etc/pki/tls/certs/ca-bundle.crt",
++        "/etc/ssl/ca-bundle.pem",
++        "/etc/ssl/cert.pem",
++        NULL
++    };
++    for (int i = 0; system_cert_files[i] != NULL; i++) {
++        if (access(system_cert_files[i], R_OK) == 0)
++            return system_cert_files[i];
++    }
+     return X509_CERT_FILE;
+ #endif
+ }
+SPDX-SnippetEnd
