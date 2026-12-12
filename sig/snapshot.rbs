@@ -1,0 +1,77 @@
+# A day's snapshot of Ruby's master, as Ruby publishes it at one URL
+# until it makes the next day's: its day, its gzip tarball's URL and
+# SHA-256, and the revision and version of Ruby the tarball holds. Its
+# pin, master.yml, goes in the folder of the line of Ruby that master's
+# version is of, such as <tt>4.1</tt> for 4.1.0-dev.
+class Snapshot
+  # Raised when Ruby's index lists no snapshot, when the tarball lacks a
+  # header or a definition in one, or when no folder is there for
+  # master's line.
+  class Error < StandardError
+  end
+
+  # Where Ruby publishes its snapshots and their indexes.
+  BASE: String
+
+  # Ruby's index of master's snapshot: JSON that lists the newest
+  # snapshot's day, file names, and checksums.
+  INDEX: String
+
+  # The name of the pin's file in a line's folder.
+  FILE: String
+
+  # The headers, by their paths in the tarball, that give its revision
+  # and version.
+  HEADERS: Array[String]
+
+  # The comment that begins every pin.
+  COMMENT: String
+
+  # The snapshot an index lists: its day, and its gzip tarball's URL and
+  # SHA-256.
+  class Index
+    attr_reader date: String
+    attr_reader url: String
+    attr_reader sha256: String
+  end
+
+  attr_reader date: String
+  attr_reader url: String
+  attr_reader sha256: String
+  attr_reader revision: String
+  attr_reader version: String
+
+  # The snapshot that Ruby's index +json+ lists first.
+  #
+  # Raises Error when the index lists none, and raises as
+  # <tt>JSON.parse</tt> does when +json+ isn't JSON.
+  #
+  #   Snapshot.index(File.read("snapshot-master.json")).url
+  #   # => "https://cache.ruby-lang.org/pub/ruby/snapshot/snapshot-master.tar.gz"
+  def self.index: (String json) -> Index
+
+  # The snapshot +index+ lists, with the revision and version that the
+  # headers in its gzip tarball +tarball+ give: the short revision of
+  # <tt>revision.h</tt>, and a version such as <tt>4.1.0-dev</tt>, with
+  # <tt>-dev</tt> for a patch level of -1, as master has. Reads the
+  # tarball, so check it against +index+'s SHA-256 first.
+  #
+  # Raises Error when the tarball lacks one of HEADERS, or a header lacks
+  # a definition the version or revision is read from.
+  def self.from: (Index index, String tarball) -> Snapshot
+
+  # The pin in a folder of the lines of Ruby's patches +root+, as YAML
+  # loads it; nil when no folder holds one.
+  def self.pinned: (String root) -> Hash[String, String]?
+
+  # The line of Ruby that the version is of, such as <tt>4.1</tt>.
+  def line: () -> String
+
+  # Writes the pin into the folder of #line in +root+, a folder of the
+  # lines of Ruby's patches, and removes the pin from every other folder,
+  # since Ruby has one master. Returns the pin's path.
+  #
+  # Raises Error, and changes nothing, when +root+ has no folder for
+  # #line, as when master's version moves to a line with no patches yet.
+  def write: (String root) -> String
+end
