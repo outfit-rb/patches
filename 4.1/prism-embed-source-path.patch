@@ -15,7 +15,7 @@ in a shared libruby.
 
 Platforms: android
 Sources:
-- Ruby's prism_compile.c, pm_load_file, lines 11066 to 11110 at 4.1.0-preview2
+- Ruby's prism_compile.c, pm_load_file, lines 11066 to 11110 at 4.1.0-preview2, and lines 11183 to 11225 at ruby/ruby 84774d8843
 ---
 --- a/prism_compile.c
 +++ b/prism_compile.c
@@ -32,7 +32,7 @@ Sources:
  /**
   * This compiler defines its own concept of the location of a node. We do this
   * because we want to pair line information with node identifier so that we can
-@@ -11066,7 +11072,12 @@
+@@ -11066,6 +11072,11 @@
  pm_load_file(pm_parse_result_t *result, VALUE filepath, bool load_error)
  {
      pm_source_init_result_t init_result;
@@ -45,7 +45,6 @@ Sources:
 +    result->source = pm_source_mapped_new(source_path, O_RDONLY | O_NONBLOCK, &init_result);
  
      if (init_result == PM_SOURCE_INIT_SUCCESS) {
-         pm_options_frozen_string_literal_init(result->options);
 @@ -11081,7 +11092,7 @@
          struct load_from_fd_args args = {
              .path = filepath,
