@@ -1,0 +1,99 @@
+# Each day, once Ruby has made the day's snapshot of its master
+# (ruby/actions' upload-tarball.yml, daily at 18:30 UTC), moves the pin of
+# master to it (bin/move-master), and, when every series applies to it as
+# well as to its line's release (bin/check), keeps the snapshot's tarball
+# in the cache CI restores, commits the move to trunk, and starts CI on
+# that commit. When a series doesn't apply, the run fails and moves
+# nothing, so the pin stays at the newest snapshot every series applies
+# to, until a commit mends the series and moves the pin.
+#
+# The run first restores the cache of the pins on trunk, which counts as
+# an access: GitHub removes a cache nothing has accessed for 7 days, and
+# that cache holds the pinned tarball after Ruby stops serving it. A push
+# made with a run's token starts no workflow, so the job starts CI itself,
+# with workflow_dispatch, which actions: write grants. Every action is
+# pinned by SHA.
+
+name: Snapshot
+
+on:
+  schedule:
+    - cron: "30 19 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  move:
+    name: Move the pin of Ruby's master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    env:
+      MISE_DISABLE_TOOLS: ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: trunk
+
+      - name: Read the Ruby pin
+        id: pin
+        run: |
+          ruby=$(sed -n 's/^ruby = "\([^"]*\)".*/\1/p' mise.toml)
+          [ -n "$ruby" ] || { echo "::error::mise.toml pins no Ruby"; exit 1; }
+          echo "ruby=$ruby" >> "$GITHUB_OUTPUT"
+
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        with:
+          ruby-version: ${{ steps.pin.outputs.ruby }}
+          bundler: none
+
+      - uses: jdx/mise-action@82a612c5ab8bcda7cc5db6b7e81a8e7584c3dc6e # v5.2.3
+        with:
+          cache: false
+          version: 2026.10.11
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/*.tar.gz
+          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml') }}
+          restore-keys: ruby-sources-
+
+      - name: Move the pin and check every series against it
+        id: move
+        run: |
+          mise x -- ruby bin/move-master
+          if [ -z "$(git status --porcelain -- '*/master.yml')" ]; then
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mise x -- ruby bin/check
+          echo "moved=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.move.outputs.moved == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/*.tar.gz
+          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml') }}
+
+      - name: Commit, push, and start CI
+        if: steps.move.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A -- '*/master.yml'
+          day=$(sed -n "s/^date: '\(.*\)'$/\1/p" */master.yml)
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "build: prove the series against Ruby's master of $day"
+          git push --quiet origin HEAD:trunk
+          gh workflow run ci.yml --ref trunk
