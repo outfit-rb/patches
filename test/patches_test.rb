@@ -6,7 +6,7 @@ require_relative "test_helper"
 # What every line of patches holds: patches that each say why and where,
 # and a series for each platform that names only patches there are, and
 # takes every patch whose header names that platform; and the one line
-# of Ruby's that Ruby's master is of, which pins master's snapshot too.
+# of Ruby's that Ruby's master is of, which records a commit of master too.
 class PatchesTest < Minitest::Test
   # Each line, by its folder under the root: Ruby's, such as 4.1, and
   # OpenSSL's, such as openssl/3.5.
@@ -43,13 +43,23 @@ class PatchesTest < Minitest::Test
     end
   end
 
-  def test_one_line_pins_ruby_s_master_and_master_s_version_is_of_that_line
-    pins = LINES.select { |line| File.file?(File.join(Patch::ROOT, line, "master.yml")) }
+  def test_one_line_records_a_commit_of_ruby_s_master_and_master_s_version_is_of_that_line
+    records = LINES.select { |line| File.file?(File.join(Patch::ROOT, line, "master.yml")) }
 
-    assert_equal 1, pins.size, "lines that pin Ruby's master: #{pins}"
-    assert_includes RUBY_LINES, pins.first
-    assert_equal pins.first, YAML.safe_load_file(File.join(Patch::ROOT, pins.first, "master.yml")).fetch("version")[/\A\d+\.\d+/]
+    assert_equal 1, records.size, "lines that record Ruby's master: #{records}"
+    assert_includes RUBY_LINES, records.first
+    assert_equal records.first, record(records.first).fetch("version")[/\A\d+\.\d+/]
   end
+
+  def test_the_record_names_its_commit_by_the_whole_hash_and_the_image_that_makes_its_source_by_digest
+    line = LINES.find { |each| File.file?(File.join(Patch::ROOT, each, "master.yml")) }
+    record = record(line)
+
+    assert_match(/\A\h{40}\z/, record.fetch("revision"))
+    assert_match(/@sha256:\h{64}\z/, record.fetch("image"))
+  end
+
+  private def record(line) = YAML.safe_load_file(File.join(Patch::ROOT, line, "master.yml"))
 
   private def each_patch
     LINES.each do |line|

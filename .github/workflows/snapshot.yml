@@ -1,18 +1,18 @@
-# Each day, once Ruby has made the day's snapshot of its master
-# (ruby/actions' upload-tarball.yml, daily at 18:30 UTC), moves the pin of
-# master to it (bin/move-master), and, when every series applies to it as
-# well as to its line's release (bin/check), keeps the snapshot's tarball
-# in the cache CI restores, commits the move to trunk, and starts CI on
-# that commit. When a series doesn't apply, the run fails and moves
-# nothing, so the pin stays at the newest snapshot every series applies
-# to, until a commit mends the series and moves the pin.
-#
-# The run first restores the cache of the pins on trunk, which counts as
-# an access: GitHub removes a cache nothing has accessed for 7 days, and
-# that cache holds the pinned tarball after Ruby stops serving it. A push
-# made with a run's token starts no workflow, so the job starts CI itself,
-# with workflow_dispatch, which actions: write grants. Every action is
-# pinned by SHA.
+# Each day, records the newest commit of Ruby's master in master.yml, in
+# the folder of the line that master's version is of, with outfit-rb/
+# build-tools' .github/scripts/ruby-source.sh record, at the commit
+# ci.yml's call of source.yml pins too. When every series applies to
+# Ruby's source at that commit as well as to its line's release
+# (bin/check, which makes the source from the record), the job commits the
+# move to trunk and starts CI on that commit. When a series doesn't apply,
+# the run fails and moves nothing, so the record stays at the newest
+# commit every series applies to, until a commit mends the series and
+# moves the record. The record holds a commit and a SHA-256 or digest of
+# everything Ruby's source is made from at it, so CI proves it whenever
+# it runs: a day this schedule starts late, or not at all, only leaves the
+# record at an older commit. A push made with a run's token starts no
+# workflow, so the job starts CI itself, with workflow_dispatch, which
+# actions: write grants. Every action is pinned by SHA.
 
 name: Snapshot
 
@@ -33,9 +33,9 @@ defaults:
 
 jobs:
   move:
-    name: Move the pin of Ruby's master
+    name: Record the newest commit of Ruby's master
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: write
       actions: write
@@ -45,6 +45,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: trunk
+
+      # Where bin/check keeps its checkout of the commit, so that it finds
+      # this one at the commit it needs and fetches nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: outfit-rb/build-tools
+          ref: f9f6008b680170c6455ca62faf6cd63a3d22bdc6
+          path: tmp/build-tools-f9f6008b680170c6455ca62faf6cd63a3d22bdc6
+          persist-credentials: false
 
       - name: Read the Ruby pin
         id: pin
@@ -63,16 +72,21 @@ jobs:
           cache: false
           version: 2026.10.11
 
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tmp/*.tar.gz
-          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml', 'openssl/*/source.yml') }}
-          restore-keys: ruby-sources-
-
-      - name: Move the pin and check every series against it
-        id: move
+      - name: Record the newest commit, in the folder of master's line
         run: |
-          mise x -- ruby bin/move-master
+          sh tmp/build-tools-f9f6008b680170c6455ca62faf6cd63a3d22bdc6/.github/scripts/ruby-source.sh record tmp/master.yml
+          version=$(sed -n 's/^version: *//p' tmp/master.yml)
+          line=$(printf '%s\n' "$version" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p')
+          if [ -z "$line" ] || [ ! -d "$line" ]; then
+            echo "::error::Ruby's master is ${version:-of no version}, and there is no folder for its line"
+            exit 1
+          fi
+          rm -f [0-9]*.[0-9]*/master.yml
+          mv tmp/master.yml "$line/master.yml"
+
+      - name: Check every series against the record
+        id: check
+        run: |
           if [ -z "$(git status --porcelain -- '*/master.yml')" ]; then
             echo "moved=false" >> "$GITHUB_OUTPUT"
             exit 0
@@ -80,20 +94,14 @@ jobs:
           mise x -- ruby bin/check
           echo "moved=true" >> "$GITHUB_OUTPUT"
 
-      - if: steps.move.outputs.moved == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: tmp/*.tar.gz
-          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml', 'openssl/*/source.yml') }}
-
       - name: Commit, push, and start CI
-        if: steps.move.outputs.moved == 'true'
+        if: steps.check.outputs.moved == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git add -A -- '*/master.yml'
-          day=$(sed -n "s/^date: '\(.*\)'$/\1/p" */master.yml)
+          revision=$(sed -n 's/^revision: *\(..........\).*/\1/p' ./*/master.yml)
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "build: prove the series against Ruby's master of $day"
+            commit --quiet -m "build: prove the series against Ruby's master at $revision"
           git push --quiet origin HEAD:trunk
           gh workflow run ci.yml --ref trunk

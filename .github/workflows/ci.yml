@@ -1,11 +1,15 @@
 # Every gate of this repository on each push to trunk, as a contributor
 # runs it before a push (bin/check): the tests, each platform's series of
 # each line of patches applied in order to each Ruby source the line pins,
-# and the REUSE tool.
+# and the REUSE tool. Ruby's source at the commit in the record master.yml
+# is made first, by the job source, as outfit-rb/build-tools' source.yml
+# makes it from the record; bin/check takes the tarball.
 #
 # The Ruby is setup-ruby's prebuilt build of the version mise.toml pins,
 # which mise could otherwise compile; mise installs the other tools.
-# Every action is pinned by SHA.
+# bin/check reads the commit of outfit-rb/build-tools from the uses: line
+# of the job source, and snapshot.yml pins the same commit. Every action
+# is pinned by SHA.
 
 name: CI
 
@@ -21,8 +25,49 @@ defaults:
     shell: bash
 
 jobs:
+  # The record of Ruby's master is in the folder of the line that master's
+  # version is of, which snapshot.yml moves into the next line's folder
+  # once master moves to it, and a workflow's call can't name a path that
+  # changes.
+  record:
+    name: Find the record of Ruby's master
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      path: ${{ steps.find.outputs.path }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the record
+        id: find
+        run: |
+          set -- [0-9]*.[0-9]*/master.yml
+          if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+            echo "::error::exactly one line of patches has a master.yml"
+            exit 1
+          fi
+          echo "path=$1" >> "$GITHUB_OUTPUT"
+
+  # Ruby's source at the commit in the record, made as Ruby makes its
+  # snapshots from the downloads the record pins, each checked against its
+  # SHA-256, as an artifact of this run: the record makes it again in any
+  # later run, so nothing depends on a tarball Ruby still serves.
+  source:
+    needs: record
+    uses: outfit-rb/build-tools/.github/workflows/source.yml@f9f6008b680170c6455ca62faf6cd63a3d22bdc6 # v0.10.0
+    permissions:
+      contents: read
+    with:
+      ref: f9f6008b680170c6455ca62faf6cd63a3d22bdc6 # v0.10.0
+      record: ${{ needs.record.outputs.path }}
+
   check:
     name: bin/check
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -51,15 +96,23 @@ jobs:
           cache: false
           version: 2026.10.11
 
-      # The sources bin/check keeps in tmp/, Ruby's and OpenSSL's, by the
-      # pins that name them. Ruby serves only its newest snapshot of
-      # master, so once Ruby has made the next one, a run finds
-      # master.yml's tarball here or nowhere.
+      # The releases bin/check keeps in tmp/, Ruby's and OpenSSL's, by the
+      # pins that name them.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/*.tar.gz
-          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml', 'openssl/*/source.yml') }}
+          key: ruby-sources-${{ hashFiles('*/source.yml', 'openssl/*/source.yml') }}
           restore-keys: ruby-sources-
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.source.outputs.artifact }}
+          path: ${{ runner.temp }}/source
+
+      - name: Check the tarball against the SHA-256 the job source made it with
+        env:
+          SOURCE_SHA256: ${{ needs.source.outputs.sha256 }}
+        run: echo "$SOURCE_SHA256  $RUNNER_TEMP/source/ruby-source.tar.gz" | sha256sum --check --strict -
+
       - name: Run every gate
-        run: mise x -- ruby bin/check
+        run: mise x -- ruby bin/check --master-source "$RUNNER_TEMP/source/ruby-source.tar.gz"
