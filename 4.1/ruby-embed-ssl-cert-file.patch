@@ -1,0 +1,93 @@
+Subject: Let an embedder name OpenSSL's default CA certificate file
+
+A program that embeds Ruby could tell the openssl extension's OpenSSL
+which CA certificates to trust by default only through the environment,
+where the Ruby it runs finds the variable in ENV, and every process that
+Ruby starts inherits it. The patch adds ruby_embed_ssl_cert_file: a
+program that embeds Ruby may set it, before Ruby starts, to the file that
+OpenSSL::X509::Store#set_default_paths loads in place of OpenSSL's
+default certificate file, and that OpenSSL::X509::DEFAULT_CERT_FILE is
+set to. OpenSSL takes that file whatever the environment holds. It still
+looks up the store's certificates in its default folder too, as after
+X509_STORE_set_default_paths; the patch leaves out the store lookup that
+function also adds, which no default URI activates. As for OpenSSL's
+default file, when OpenSSL can't read the file, the store gets no
+certificates from it, and set_default_paths raises nothing.
+The variable is defined in libruby, between RUBY_SYMBOL_EXPORT_BEGIN and
+RUBY_SYMBOL_EXPORT_END, as Ruby marks every symbol libruby exports, since
+the extension is a shared object that Ruby loads only when a program
+first requires it.
+
+Platforms: ios, android, arm64-darwin, x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl, x64-mingw-ucrt, aarch64-mingw-ucrt
+Sources:
+- Ruby's ext/openssl/ossl_x509store.c, ossl_x509store_set_default_paths, lines 459 to 469 at 4.1.0-preview2
+- Ruby's ext/openssl/ossl_x509.c, Init_ossl_x509, line 233 at 4.1.0-preview2
+- Ruby's include/ruby/internal/dllexport.h, RUBY_SYMBOL_EXPORT_BEGIN and RUBY_EXTERN, at 4.1.0-preview2
+- OpenSSL, crypto/x509/x509_d2.c, X509_STORE_set_default_paths_ex, lines 15 to 44 at 3.5.10
+- OpenSSL, crypto/x509/by_file.c, by_file_ctrl_ex, at 3.5.10
+---
+--- a/ruby.c
++++ b/ruby.c
+@@ -3325,6 +3325,10 @@
+     }
+     fill_standard_fds();
+ }
++
++RUBY_SYMBOL_EXPORT_BEGIN
++const char *ruby_embed_ssl_cert_file;
++RUBY_SYMBOL_EXPORT_END
+ 
+ #ifdef RUBY_ASAN_ENABLED
+ RUBY_SYMBOL_EXPORT_BEGIN
+--- a/ext/openssl/ossl_x509.h
++++ b/ext/openssl/ossl_x509.h
+@@ -16,6 +16,12 @@
+ extern VALUE mX509;
+ 
+ /*
++ * The CA certificate file a program that embeds Ruby names as OpenSSL's
++ * default, or NULL (ruby.c)
++ */
++RUBY_EXTERN const char *ruby_embed_ssl_cert_file;
++
++/*
+  * Converts the VALUE into Integer and set it to the ASN1_TIME. This is a
+  * wrapper for X509_time_adj_ex() so passing NULL creates a new ASN1_TIME.
+  * Note that the caller must check the NULL return.
+--- a/ext/openssl/ossl_x509.c
++++ b/ext/openssl/ossl_x509.c
+@@ -230,7 +230,9 @@
+ 
+     DefX509Default(CERT_AREA, cert_area);
+     DefX509Default(CERT_DIR, cert_dir);
+-    DefX509Default(CERT_FILE, cert_file);
++    rb_define_const(mX509, "DEFAULT_CERT_FILE",
++                    rb_obj_freeze(rb_str_new_cstr(ruby_embed_ssl_cert_file ?
++                                                  ruby_embed_ssl_cert_file : X509_get_default_cert_file())));
+     DefX509Default(CERT_DIR_ENV, cert_dir_env);
+     DefX509Default(CERT_FILE_ENV, cert_file_env);
+     DefX509Default(PRIVATE_DIR, private_dir);
+--- a/ext/openssl/ossl_x509store.c
++++ b/ext/openssl/ossl_x509store.c
+@@ -460,8 +460,21 @@
+ ossl_x509store_set_default_paths(VALUE self)
+ {
+     X509_STORE *store;
++    X509_LOOKUP *lookup;
+ 
+     GetX509Store(self, store);
++    if (ruby_embed_ssl_cert_file) {
++        lookup = X509_STORE_add_lookup(store, X509_LOOKUP_file());
++        if (!lookup)
++            ossl_raise(eX509StoreError, "X509_STORE_add_lookup");
++        X509_LOOKUP_load_file(lookup, ruby_embed_ssl_cert_file, X509_FILETYPE_PEM);
++        lookup = X509_STORE_add_lookup(store, X509_LOOKUP_hash_dir());
++        if (!lookup)
++            ossl_raise(eX509StoreError, "X509_STORE_add_lookup");
++        X509_LOOKUP_add_dir(lookup, NULL, X509_FILETYPE_DEFAULT);
++        ossl_clear_error();
++        return Qnil;
++    }
+     if (X509_STORE_set_default_paths(store) != 1)
+         ossl_raise(eX509StoreError, "X509_STORE_set_default_paths");
+ 
