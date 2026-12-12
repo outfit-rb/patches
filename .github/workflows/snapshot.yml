@@ -66,7 +66,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/*.tar.gz
-          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml') }}
+          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml', 'openssl/*/source.yml') }}
           restore-keys: ruby-sources-
 
       - name: Move the pin and check every series against it
@@ -84,7 +84,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tmp/*.tar.gz
-          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml') }}
+          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml', 'openssl/*/source.yml') }}
 
       - name: Commit, push, and start CI
         if: steps.move.outputs.moved == 'true'

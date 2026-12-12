@@ -1,7 +1,8 @@
 # One platform's series of patches from one line of this repository,
-# applied, in order, to a tree of Ruby's source with `git apply`, which
-# applies a patch only where every line of its context matches, and
-# changes nothing when it can't apply a patch whole.
+# applied, in order, to a tree of the source the line is for, Ruby's or
+# OpenSSL's, with `git apply`, which applies a patch only where every
+# line of its context matches, and changes nothing when it can't apply a
+# patch whole.
 class Series
   # Raised when a line of patches has no series for a platform, or when
   # git can't apply a patch. Its message has the line and platform, or
@@ -14,8 +15,9 @@ class Series
   attr_reader patches: Array[String]
 
   # The series of +platform+ in the line folder +line+, such as
-  # <tt>"patches/4.1"</tt>, as its <tt>series.yml</tt> lists it. A
-  # relative +line+ is taken from the current working directory.
+  # <tt>"patches/4.1"</tt> or <tt>"patches/openssl/3.5"</tt>, as its
+  # <tt>series.yml</tt> lists it. A relative +line+ is taken from the
+  # current working directory.
   #
   # Raises Failure when <tt>series.yml</tt> has no list for +platform+,
   # and raises as <tt>YAML.safe_load_file</tt> does when that file is
