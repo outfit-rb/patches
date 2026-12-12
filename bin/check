@@ -44,15 +44,14 @@ def source(pin, work)
 end
 
 # Applies each platform's series of +line+, in order, to a copy of the
-# source +pin+ names.
+# files of the source +pin+ names that the series changes.
 def prove(line, pin)
   named = pin["date"] ? "#{pin.fetch('revision')}, Ruby's master of #{pin['date']}" : pin.fetch("revision")
   Dir.mktmpdir("patches") do |work|
     pristine = source(pin, work)
     YAML.safe_load_file(File.join(line, "series.yml")).each_key do |platform|
-      tree = File.join(work, platform)
-      FileUtils.cp_r(pristine, tree)
       series = Series.load(line, platform)
+      tree = series.copy_changed_files(pristine, File.join(work, platform))
       series.apply(tree)
       puts "#{line}: #{platform}'s #{series.patches.size} patches apply to #{named}"
     rescue Series::Failure => e
