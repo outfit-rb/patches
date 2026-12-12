@@ -1,0 +1,62 @@
+# A checkout of outfit-rb/build-tools, whose
+# <tt>.github/scripts/ruby-source.sh</tt> makes Ruby's source from the
+# record of a commit of Ruby's master that a line's folder holds
+# (<tt>4.1/master.yml</tt>). This repository calls build-tools' workflow
+# <tt>source.yml</tt> at one commit, which #pinned reads, and bin/check
+# runs the script from that commit.
+class BuildTools
+  # Raised when a workflow names no commit of build-tools, or more than
+  # one, when git can't fetch a commit, and when the script fails.
+  class Error < StandardError
+  end
+
+  # Where build-tools is fetched from.
+  REPOSITORY: String
+
+  # The reusable workflow whose <tt>uses:</tt> line pins build-tools'
+  # commit.
+  SOURCE: String
+
+  # The script's path in a checkout.
+  SCRIPT: String
+
+  # The git settings with which a fetch gives up on a server that sends
+  # fewer than 1,000 bytes a second for a minute.
+  SLOW: Array[String]
+
+  # The folder of the checkout.
+  attr_reader folder: String
+
+  # The commit of build-tools that the workflow +workflow+, the text of
+  # a workflow file, calls <tt>source.yml</tt> at: the whole hash in its
+  # <tt>uses:</tt> line, which the file may repeat.
+  #
+  # Raises Error when the workflow calls <tt>source.yml</tt> at no
+  # commit, or at more than one.
+  #
+  #   BuildTools.pinned(File.read(".github/workflows/ci.yml"))
+  #   # => "f9f6008b680170c6455ca62faf6cd63a3d22bdc6"
+  def self.pinned: (String workflow) -> String
+
+  # The checkout of build-tools at +commit+, a whole hash, in +folder+,
+  # fetched from +repository+ with a word on standard error first.
+  # Fetches nothing when +folder+ holds a checkout of +commit+ already,
+  # and replaces a folder that holds another. A fetch that fails leaves
+  # nothing at +folder+.
+  #
+  # Raises Error when git can't fetch the commit.
+  def self.checkout: (String commit, String folder, ?repository: String) -> BuildTools
+
+  # The checkout in +folder+.
+  def initialize: (String folder) -> void
+
+  # Makes Ruby's source from the record at +record+, as the script's
+  # <tt>make</tt> does, in containers of docker or podman, and returns
+  # the path of the tarball, <tt>ruby-source.tar.gz</tt> in
+  # +destination+. The script writes what it makes to the standard output
+  # and error of this process, as it takes minutes.
+  #
+  # Raises Error when the script fails, as when neither docker nor podman
+  # is on the +PATH+.
+  def make_source: (String record, String destination) -> String
+end
