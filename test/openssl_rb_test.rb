@@ -1,0 +1,82 @@
+# frozen_string_literal: true
+
+require "json"
+require "open3"
+require "rbconfig"
+require_relative "test_helper"
+
+# The patches that have openssl.rb tell OpenSSL where a ruby's CA
+# certificates are before it loads openssl.so, shown on this computer:
+# the lines each patch adds, run in another Ruby process with a given
+# environment, in a ruby at /app/ruby whose files are only those named,
+# and the variables they leave.
+class OpenSSLRbTest < Minitest::Test
+  FILE = "ext/openssl/lib/openssl.rb"
+
+  # openssl.rb's lines around its require of the extension.
+  LINES = "=end\n\nrequire 'openssl.so'\n\nrequire_relative 'openssl/bn'\n"
+
+  # The variables OpenSSL reads its default CA certificates from.
+  VARIABLES = %w[SSL_CERT_FILE SSL_CERT_DIR PORTABLE_RUBY_SSL_CERT_FILE].freeze
+
+  # Where a ruby at /app/ruby keeps its CA certificates on macOS and
+  # Linux, as File.expand_path gives it, on Windows with the drive, and
+  # on Windows.
+  BUNDLE = File.expand_path("/app/ruby/libexec/cert.pem")
+  WINDOWS_BUNDLE = "/app/ruby/lib/ruby/4.1.0/etc/ssl/cert.pem"
+
+  def test_the_ruby_s_file_unless_ssl_cert_file_names_another
+    patch = "openssl-bundled-cert-file"
+
+    assert_equal({ "PORTABLE_RUBY_SSL_CERT_FILE" => BUNDLE }, run_added(patch, {}))
+    assert_equal({ "SSL_CERT_FILE" => "/etc/mine.pem", "PORTABLE_RUBY_SSL_CERT_FILE" => "/etc/mine.pem" },
+      run_added(patch, { "SSL_CERT_FILE" => "/etc/mine.pem" }))
+  end
+
+  def test_on_windows_the_file_in_ruby_s_library_unless_ssl_cert_file_names_another
+    patch = "openssl-windows-bundled-cert-file"
+
+    assert_equal({ "PORTABLE_RUBY_SSL_CERT_FILE" => WINDOWS_BUNDLE }, run_added(patch, {}))
+    assert_equal({ "SSL_CERT_FILE" => "C:/mine.pem", "PORTABLE_RUBY_SSL_CERT_FILE" => "C:/mine.pem" },
+      run_added(patch, { "SSL_CERT_FILE" => "C:/mine.pem" }))
+  end
+
+  # Only where the computer has none of the files OpenSSL looks for, the
+  # environment holds none, and the ruby has its file.
+  def test_the_ruby_s_file_only_where_the_computer_has_none
+    patch = "openssl-bundled-cert-file-fallback"
+
+    assert_equal({ "SSL_CERT_FILE" => BUNDLE }, run_added(patch, {}, files: [BUNDLE]))
+    assert_equal({ "SSL_CERT_FILE" => BUNDLE }, run_added(patch, { "SSL_CERT_FILE" => "", "SSL_CERT_DIR" => "" }, files: [BUNDLE]))
+    assert_empty run_added(patch, {}, files: [BUNDLE, "/etc/pki/tls/certs/ca-bundle.crt"])
+    assert_empty run_added(patch, {}, files: [])
+    assert_equal({ "SSL_CERT_DIR" => "/etc/certs" }, run_added(patch, { "SSL_CERT_DIR" => "/etc/certs" }, files: [BUNDLE]))
+  end
+
+  # So the variables are set before the extension's OpenSSL reads them.
+  def test_each_patch_adds_its_lines_just_before_the_require_of_the_extension
+    %w[openssl-bundled-cert-file openssl-windows-bundled-cert-file openssl-bundled-cert-file-fallback].each do |name|
+      patch = Patch.load(name)
+
+      assert_equal LINES.sub("require 'openssl.so'\n") { "#{patch.added(FILE)}require 'openssl.so'\n" }, patch.apply_to(FILE, LINES), name
+    end
+  end
+
+  # What the variables of VARIABLES hold, set and not empty, after the
+  # lines the patch +name+ adds to openssl.rb run with the environment
+  # +env+, where a file exists only if +files+ has it.
+  private def run_added(name, env, files: [BUNDLE])
+    stand_ins = <<~RUBY
+      EXISTING = #{files.inspect}
+      File.singleton_class.prepend(Module.new { def exist?(path) = EXISTING.include?(path) })
+      def RbConfig.ruby = "/app/ruby/bin/ruby"
+      RbConfig::CONFIG["rubylibdir"] = "/app/ruby/lib/ruby/4.1.0"
+    RUBY
+    report = "puts JSON.generate(#{VARIABLES.inspect}.to_h { |name| [name, ENV[name]] }.reject { |_, value| value.to_s.empty? })"
+    script = [stand_ins, Patch.load(name).added(FILE), report].join("\n")
+    clean = VARIABLES.to_h { |variable| [variable, nil] }
+    out, status = Open3.capture2e(clean.merge(env), RbConfig.ruby, "-rjson", "-rrbconfig", "-e", script)
+    assert status.success?, out
+    JSON.parse(out)
+  end
+end

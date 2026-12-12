@@ -8,6 +8,7 @@ ios:
   - file-getgroups-failure
   - setproctitle-phones
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file
 android:
   - psych-given-libyaml
   - configure-android-target-once
@@ -22,23 +23,31 @@ android:
   - compilers-android-tls-alias
   - setproctitle-phones
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file
 x64-mingw-ucrt:
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
   - ruby-embed-ssl-cert-file
+  - openssl-windows-bundled-cert-file
 aarch64-mingw-ucrt:
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
   - ruby-embed-ssl-cert-file
+  - openssl-windows-bundled-cert-file
 arm64-darwin:
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
 x86_64-linux:
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
 aarch64-linux:
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
 x86_64-linux-musl:
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file
 aarch64-linux-musl:
   - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file
