@@ -7,38 +7,69 @@
 #
 # runs the tests; applies each platform's series of each line of patches,
 # in order, to each source the line pins: the release in its source.yml,
-# and, for the line Ruby's master is of, the day's snapshot of master in
-# its master.yml. A line of Ruby's patches is a folder at the root, such
-# as 4.1, and a line of OpenSSL's a folder in openssl/, such as
-# openssl/3.5. It downloads each source into tmp/ once,
-# checks it against its SHA-256, and keeps only the pinned ones there.
-# Then it checks the licensing with the REUSE tool. It stops at the first
-# gate that fails.
+# and, for the line Ruby's master is of, Ruby's source at the commit in
+# its master.yml. A line of Ruby's patches is a folder at the root,
+# such as 4.1, and a line of OpenSSL's a folder in openssl/, such as
+# openssl/3.5. It downloads each release into tmp/ once, checks it
+# against its SHA-256, and keeps only the pinned ones there. Ruby's
+# repository holds no configure, which some patches change, so the source
+# of a commit is made as Ruby makes its snapshots, from the record, in
+# containers of docker or podman, by outfit-rb/build-tools' script at the
+# commit .github/workflows/ci.yml calls its workflow at. The tarball it
+# makes stays in tmp/, named by the SHA-256 of the record, so that a
+# move of the record makes another; --master-source TARBALL takes one
+# made already, as CI's job source makes it. Then it checks the licensing
+# with the REUSE tool. It stops at the first gate that fails.
+require "digest"
 require "fileutils"
+require "optparse"
 require "tmpdir"
 require "yaml"
+require_relative "../lib/build_tools"
 require_relative "../lib/download"
 require_relative "../lib/series"
 
 ROOT = File.expand_path("..", __dir__)
 Dir.chdir(ROOT)
 
+# The workflow that calls build-tools' source.yml at the commit of
+# build-tools whose script makes Ruby's source from a record.
+CI = File.join(".github", "workflows", "ci.yml")
+
 def run(*command)
   system(*command) or abort "bin/check: #{command.join(' ')} failed"
 end
 
-# The source +pin+ names, unpacked into a fresh folder of +work+.
-def source(pin, work)
+# The tarball of the release in +pin+, kept in tmp/.
+def release(pin)
   tarball = File.join(ROOT, "tmp", "#{pin.fetch('sha256')}.tar.gz")
   FileUtils.mkdir_p(File.dirname(tarball))
-  begin
-    Download.pinned(pin.fetch("url"), pin.fetch("sha256"), tarball)
-  rescue Download::Error => e
-    abort "bin/check: #{e.message}" unless pin["date"]
-    abort "bin/check: #{e.message}. Ruby serves only its newest snapshot of master, and tmp/ holds no copy of the one of " \
-      "#{pin['date']}: move the pin to the newest with bin/move-master"
-  end
+  Download.pinned(pin.fetch("url"), pin.fetch("sha256"), tarball)
+rescue Download::Error => e
+  abort "bin/check: #{e.message}"
+end
 
+# The tarball of Ruby's source at the commit in the record at +record+: +given+, or the one in tmp/ that this record made, or else the
+# one build-tools' script makes from it.
+def master(record, given)
+  return given if given
+
+  commit = BuildTools.pinned(File.read(CI))
+  tools = File.join(ROOT, "tmp", "build-tools-#{commit}")
+  made = File.join(ROOT, "tmp", Digest::SHA256.file(record).hexdigest)
+  # What an earlier record or an earlier pin of build-tools left.
+  stale = Dir.glob(File.join(ROOT, "tmp", "{build-tools-*,#{'[0-9a-f]' * 64}}")).select { |path| File.directory?(path) } - [tools, made]
+  FileUtils.rm_rf(stale)
+  tarball = File.join(made, "ruby-source.tar.gz")
+  return tarball if File.file?(tarball)
+
+  BuildTools.checkout(commit, tools).make_source(record, made)
+rescue BuildTools::Error => e
+  abort "bin/check: #{e.message}"
+end
+
+# +tarball+ unpacked into a fresh folder of +work+.
+def unpack(tarball, work)
   folder = File.join(work, "source")
   FileUtils.mkdir_p(folder)
   run("tar", "-xzf", tarball, "-C", folder, "--strip-components=1")
@@ -46,11 +77,10 @@ def source(pin, work)
 end
 
 # Applies each platform's series of +line+, in order, to a copy of the
-# files of the source +pin+ names that the series changes.
-def prove(line, pin)
-  named = pin["date"] ? "#{pin.fetch('revision')}, Ruby's master of #{pin['date']}" : pin["revision"] || pin.fetch("version")
+# files of the +tarball+ of the source +named+ that the series changes.
+def prove(line, tarball, named)
   Dir.mktmpdir("patches") do |work|
-    pristine = source(pin, work)
+    pristine = unpack(tarball, work)
     YAML.safe_load_file(File.join(line, "series.yml")).each_key do |platform|
       series = Series.load(line, platform)
       tree = series.copy_changed_files(pristine, File.join(work, platform))
@@ -62,13 +92,23 @@ def prove(line, pin)
   end
 end
 
+given = nil
+OptionParser.new { |options| options.on("--master-source TARBALL", "Ruby's source at the commit in master.yml, made already") { |path| given = File.expand_path(path) } }.parse!
+
 run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
 
-pins = Dir.glob(["[0-9]*.[0-9]*", "openssl/[0-9]*.[0-9]*"]).select { |path| File.directory?(path) }.sort.flat_map do |line|
-  %w[source.yml master.yml].map { |file| File.join(line, file) }.select { |path| File.file?(path) }.map { |path| [line, YAML.safe_load_file(path)] }
+lines = Dir.glob(["[0-9]*.[0-9]*", "openssl/[0-9]*.[0-9]*"]).select { |path| File.directory?(path) }.sort
+pins = lines.filter_map { |line| [line, YAML.safe_load_file(File.join(line, "source.yml"))] if File.file?(File.join(line, "source.yml")) }
+pins.each do |line, pin|
+  prove(line, release(pin), pin["revision"] || pin.fetch("version"))
+  record = File.join(line, "master.yml")
+  next unless File.file?(record)
+
+  commit = YAML.safe_load_file(record)
+  prove(line, master(record, given), "#{commit.fetch('revision')[0, 10]}, Ruby's master of #{commit.fetch('date')}")
 end
-pins.each { |line, pin| prove(line, pin) }
-FileUtils.rm_f(Dir.glob("tmp/*.tar.gz") - pins.map { |_, pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") })
+kept = pins.map { |_, pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") }
+FileUtils.rm_f(Dir.glob("tmp/*.tar.gz") - kept)
 
 run("reuse", "lint")
 puts "bin/check passed"
