@@ -6,12 +6,16 @@ require_relative "test_helper"
 # What every line of patches holds: patches that each say why and where,
 # and a series for each platform that names only patches there are, and
 # takes every patch whose header names that platform; and the one line
-# that Ruby's master is of, which pins master's snapshot too.
+# of Ruby's that Ruby's master is of, which pins master's snapshot too.
 class PatchesTest < Minitest::Test
-  LINES = Dir.glob(File.join(Patch::ROOT, "[0-9]*.[0-9]*")).select { |path| File.directory?(path) }.sort
+  # Each line, by its folder under the root: Ruby's, such as 4.1, and
+  # OpenSSL's, such as openssl/3.5.
+  LINES = Dir.glob(["[0-9]*.[0-9]*", "openssl/[0-9]*.[0-9]*"], base: Patch::ROOT).select { |line| File.directory?(File.join(Patch::ROOT, line)) }.sort
 
-  def test_there_is_a_line_of_patches
-    refute_empty LINES
+  RUBY_LINES = LINES.grep(/\A[^\/]+\z/)
+
+  def test_there_is_a_line_of_ruby_s_patches
+    refute_empty RUBY_LINES
   end
 
   def test_each_patch_says_why_where_and_from_what_sources_before_its_diff
@@ -26,28 +30,31 @@ class PatchesTest < Minitest::Test
 
   def test_each_series_takes_the_patches_whose_headers_name_its_platform_and_no_other
     LINES.each do |line|
-      series = YAML.safe_load_file(File.join(line, "series.yml"))
-      named = Dir.glob("*.patch", base: line).to_h do |file|
-        [File.basename(file, ".patch"), File.read(File.join(line, file))[/^Platforms: (.*)$/, 1].split(", ")]
+      folder = File.join(Patch::ROOT, line)
+      series = YAML.safe_load_file(File.join(folder, "series.yml"))
+      named = Dir.glob("*.patch", base: folder).to_h do |file|
+        [File.basename(file, ".patch"), File.read(File.join(folder, file))[/^Platforms: (.*)$/, 1].split(", ")]
       end
       series.each do |platform, patches|
-        assert_empty patches - named.keys, "#{platform}'s series names patches #{File.basename(line)} has not"
-        assert_equal named.select { |_, platforms| platforms.include?(platform) }.keys.sort, patches.sort, platform
+        assert_empty patches - named.keys, "#{platform}'s series names patches #{line} has not"
+        assert_equal named.select { |_, platforms| platforms.include?(platform) }.keys.sort, patches.sort, "#{line}: #{platform}"
       end
-      assert_empty named.values.flatten.uniq - series.keys, "a patch names a platform with no series"
+      assert_empty named.values.flatten.uniq - series.keys, "a patch of #{line} names a platform with no series"
     end
   end
 
   def test_one_line_pins_ruby_s_master_and_master_s_version_is_of_that_line
-    pins = LINES.select { |line| File.file?(File.join(line, "master.yml")) }
+    pins = LINES.select { |line| File.file?(File.join(Patch::ROOT, line, "master.yml")) }
 
-    assert_equal 1, pins.size, "lines that pin Ruby's master: #{pins.map { |line| File.basename(line) }}"
-    assert_equal File.basename(pins.first), YAML.safe_load_file(File.join(pins.first, "master.yml")).fetch("version")[/\A\d+\.\d+/]
+    assert_equal 1, pins.size, "lines that pin Ruby's master: #{pins}"
+    assert_includes RUBY_LINES, pins.first
+    assert_equal pins.first, YAML.safe_load_file(File.join(Patch::ROOT, pins.first, "master.yml")).fetch("version")[/\A\d+\.\d+/]
   end
 
   private def each_patch
     LINES.each do |line|
-      Dir.glob("*.patch", base: line).sort.each { |file| yield "#{File.basename(line)}/#{file}", File.read(File.join(line, file)) }
+      folder = File.join(Patch::ROOT, line)
+      Dir.glob("*.patch", base: folder).sort.each { |file| yield "#{line}/#{file}", File.read(File.join(folder, file)) }
     end
   end
 end

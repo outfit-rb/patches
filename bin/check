@@ -6,9 +6,11 @@
 #   mise x -- ruby bin/check
 #
 # runs the tests; applies each platform's series of each line of patches,
-# in order, to each Ruby source the line pins: the release in its
-# source.yml, and, for the line Ruby's master is of, the day's snapshot of
-# master in its master.yml. It downloads each source into tmp/ once,
+# in order, to each source the line pins: the release in its source.yml,
+# and, for the line Ruby's master is of, the day's snapshot of master in
+# its master.yml. A line of Ruby's patches is a folder at the root, such
+# as 4.1, and a line of OpenSSL's a folder in openssl/, such as
+# openssl/3.5. It downloads each source into tmp/ once,
 # checks it against its SHA-256, and keeps only the pinned ones there.
 # Then it checks the licensing with the REUSE tool. It stops at the first
 # gate that fails.
@@ -46,7 +48,7 @@ end
 # Applies each platform's series of +line+, in order, to a copy of the
 # files of the source +pin+ names that the series changes.
 def prove(line, pin)
-  named = pin["date"] ? "#{pin.fetch('revision')}, Ruby's master of #{pin['date']}" : pin.fetch("revision")
+  named = pin["date"] ? "#{pin.fetch('revision')}, Ruby's master of #{pin['date']}" : pin["revision"] || pin.fetch("version")
   Dir.mktmpdir("patches") do |work|
     pristine = source(pin, work)
     YAML.safe_load_file(File.join(line, "series.yml")).each_key do |platform|
@@ -62,7 +64,7 @@ end
 
 run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
 
-pins = Dir.glob("[0-9]*.[0-9]*").select { |path| File.directory?(path) }.sort.flat_map do |line|
+pins = Dir.glob(["[0-9]*.[0-9]*", "openssl/[0-9]*.[0-9]*"]).select { |path| File.directory?(path) }.sort.flat_map do |line|
   %w[source.yml master.yml].map { |file| File.join(line, file) }.select { |path| File.file?(path) }.map { |path| [line, YAML.safe_load_file(path)] }
 end
 pins.each { |line, pin| prove(line, pin) }
