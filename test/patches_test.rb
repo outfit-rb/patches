@@ -5,7 +5,8 @@ require_relative "test_helper"
 
 # What every line of patches holds: patches that each say why and where,
 # and a series for each platform that names only patches there are, and
-# takes every patch whose header names that platform.
+# takes every patch whose header names that platform; and the one line
+# that Ruby's master is of, which pins master's snapshot too.
 class PatchesTest < Minitest::Test
   LINES = Dir.glob(File.join(Patch::ROOT, "[0-9]*.[0-9]*")).select { |path| File.directory?(path) }.sort
 
@@ -35,6 +36,13 @@ class PatchesTest < Minitest::Test
       end
       assert_empty named.values.flatten.uniq - series.keys, "a patch names a platform with no series"
     end
+  end
+
+  def test_one_line_pins_ruby_s_master_and_master_s_version_is_of_that_line
+    pins = LINES.select { |line| File.file?(File.join(line, "master.yml")) }
+
+    assert_equal 1, pins.size, "lines that pin Ruby's master: #{pins.map { |line| File.basename(line) }}"
+    assert_equal File.basename(pins.first), YAML.safe_load_file(File.join(pins.first, "master.yml")).fetch("version")[/\A\d+\.\d+/]
   end
 
   private def each_patch

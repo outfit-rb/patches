@@ -1,0 +1,13 @@
+# The day's snapshot of Ruby's master that each series of this folder
+# applies to, as well as to the release in source.yml, as Ruby publishes
+# its tarball, by that tarball's SHA-256, with the day Ruby made it.
+# Ruby serves only its newest snapshot at its URL, so once Ruby has made
+# the next one, bin/check finds this tarball only in tmp/, where an
+# earlier run kept it. Ruby's repository holds no configure, which some
+# patches change, so of master's source only a snapshot holds every file
+# these patches change.
+revision: 8e92f5f0cb
+url: https://cache.ruby-lang.org/pub/ruby/snapshot/snapshot-master.tar.gz
+sha256: d965cf6f9041fc0b6a66c984c19df7782f2ace1c817aef8a1603fe7e94abf868
+date: '2026-12-11'
+version: 4.1.0-dev

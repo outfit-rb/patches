@@ -1,5 +1,5 @@
-# The Ruby source each series of this folder is proven to apply to, by
-# bin/check: Ruby's newest release of this line, at the revision it
+# The release of Ruby each series of this folder is proven to apply to,
+# by bin/check: Ruby's newest release of this line, at the revision it
 # names, as Ruby publishes its tarball, by that tarball's SHA-256.
 revision: 30054fe83a
 url: https://cache.ruby-lang.org/pub/ruby/4.1/ruby-4.1.0-preview2.tar.gz
