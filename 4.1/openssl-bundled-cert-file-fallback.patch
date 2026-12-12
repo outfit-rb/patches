@@ -1,0 +1,43 @@
+Subject: Fall back on the CA certificates a ruby carries where the computer has none
+
+A macOS or glibc Linux ruby's OpenSSL, patched to take the computer's
+CA certificates (openssl/3.5/system-default-cert-paths.patch), finds
+none on a computer that has none of the four files it looks for. The
+patch has openssl.rb, before it loads openssl.so, set SSL_CERT_FILE to
+libexec/cert.pem in the folder two above the ruby's program, where a
+ruby keeps its CA certificates, when that file exists, none of the four
+does, and SSL_CERT_FILE and SSL_CERT_DIR are each unset or empty, as
+jdx/ruby's openssl.rb does.
+
+Platforms: arm64-darwin, x86_64-linux, aarch64-linux
+Sources:
+- Ruby's ext/openssl/lib/openssl.rb, line 13 at 4.1.0-preview2
+- jdx/ruby, libexec/package.rb, bundle_certificates, at ad498b278b
+SPDX-SnippetBegin
+SPDX-License-Identifier: BSD-2-Clause
+SPDX-SnippetCopyrightText: Homebrew contributors
+SPDX-SnippetCopyrightText: Jeff Dickey
+SPDX-SnippetComment: Ported from the openssl.rb lines of bundle_certificates in jdx/ruby's libexec/package.rb, which jdx/ruby's commit 7cb40f27cb added, as they stand at ad498b278b97f1c631e3e6db5aafee01ab326901, the commit of its release 4.1.0-preview1-1. The Ruby they write is unchanged, except that the port leaves out their reads of JDX_RUBY_SSL_CERT_FILE and JDX_RUBY_SSL_CERT_DIR.
+---
+--- a/ext/openssl/lib/openssl.rb
++++ b/ext/openssl/lib/openssl.rb
+@@ -10,6 +10,18 @@
+   (See the file 'COPYING'.)
+ =end
+ 
++if ENV["SSL_CERT_FILE"].to_s.empty? && ENV["SSL_CERT_DIR"].to_s.empty?
++  system_certs = %w[
++    /etc/ssl/certs/ca-certificates.crt
++    /etc/pki/tls/certs/ca-bundle.crt
++    /etc/ssl/ca-bundle.pem
++    /etc/ssl/cert.pem
++  ]
++  unless system_certs.any? { |f| File.exist?(f) }
++    bundled = File.expand_path("../../libexec/cert.pem", RbConfig.ruby)
++    ENV["SSL_CERT_FILE"] = bundled if File.exist?(bundled)
++  end
++end
+ require 'openssl.so'
+ 
+ require_relative 'openssl/bn'
+SPDX-SnippetEnd
