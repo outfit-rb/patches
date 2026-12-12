@@ -28,6 +28,19 @@ class Series
   # A series of the patch files +patches+, applied in the order given.
   def initialize: (Array[String] patches) -> void
 
+  # Copies into +destination+, a folder it creates if need be, each file
+  # of the source tree +source+ that the patches change, with its path.
+  # Git matches a patch against the files it changes and no others, so
+  # the series applies to +destination+ as it applies to +source+, and
+  # a patch git can't apply to +source+ can't be applied to
+  # +destination+ either. A path that +source+ lacks is left out of the
+  # copy, as is the old path of a file a patch renames or copies, since
+  # git lists only the new one; #apply refuses such a patch.
+  #
+  # Raises Failure when git can't read a patch, or a patch changes a path
+  # outside +source+. Returns +destination+.
+  def copy_changed_files: (String source, String destination) -> String
+
   # Applies each patch, in order, to the source tree +source+, checking
   # first that git can apply it whole. Runs <tt>git</tt> in +source+, which
   # doesn't have to be a git repository.

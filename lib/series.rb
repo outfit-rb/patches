@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "open3"
 require "yaml"
 
@@ -19,12 +20,41 @@ class Series
     @patches = patches
   end
 
+  def copy_changed_files(source, destination)
+    # Git matches a patch against each file it changes and no other, so a
+    # series that applies to these files applies to the whole source.
+    FileUtils.mkdir_p(destination)
+    changed_paths.each do |path|
+      from = inside(source, path)
+      to = inside(destination, path)
+      next unless File.file?(from)
+
+      FileUtils.mkdir_p(File.dirname(to))
+      FileUtils.cp(from, to)
+    end
+    destination
+  end
+
   def apply(source)
     @patches.each do |patch|
       %w[--check --apply].each do |mode|
         out, status = Open3.capture2e("git", "apply", mode, patch, chdir: source)
         raise Failure, "#{File.basename(patch)} does not apply to #{source}:\n#{out}" unless status.success?
       end
+    end
+  end
+
+  private def changed_paths
+    out, error, status = Open3.capture3("git", "apply", "--numstat", "-z", *@patches)
+    raise Failure, "git can't read the patches:\n#{error}" unless status.success?
+
+    out.split("\0").map { |entry| entry.split("\t", 3).last }.uniq
+  end
+
+  private def inside(folder, path)
+    File.join(folder, path).tap do |full|
+      root = File.expand_path(folder)
+      raise Failure, "a patch changes #{path}, outside #{folder}" unless File.expand_path(full).start_with?(root + File::SEPARATOR)
     end
   end
 end
