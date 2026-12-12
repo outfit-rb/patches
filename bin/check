@@ -6,9 +6,12 @@
 #   mise x -- ruby bin/check
 #
 # runs the tests; applies each platform's series of each line of patches,
-# in order, to the Ruby source the line's source.yml pins, downloaded
-# into tmp/ once and checked against its SHA-256; and checks the
-# licensing with the REUSE tool. It stops at the first gate that fails.
+# in order, to each Ruby source the line pins: the release in its
+# source.yml, and, for the line Ruby's master is of, the day's snapshot of
+# master in its master.yml. It downloads each source into tmp/ once,
+# checks it against its SHA-256, and keeps only the pinned ones there.
+# Then it checks the licensing with the REUSE tool. It stops at the first
+# gate that fails.
 require "fileutils"
 require "tmpdir"
 require "yaml"
@@ -29,7 +32,9 @@ def source(pin, work)
   begin
     Download.pinned(pin.fetch("url"), pin.fetch("sha256"), tarball)
   rescue Download::Error => e
-    abort "bin/check: #{e.message}"
+    abort "bin/check: #{e.message}" unless pin["date"]
+    abort "bin/check: #{e.message}. Ruby serves only its newest snapshot of master, and tmp/ holds no copy of the one of " \
+      "#{pin['date']}: move the pin to the newest with bin/move-master"
   end
 
   folder = File.join(work, "source")
@@ -38,10 +43,10 @@ def source(pin, work)
   folder
 end
 
-run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
-
-Dir.glob("[0-9]*.[0-9]*").select { |path| File.directory?(path) }.sort.each do |line|
-  pin = YAML.safe_load_file(File.join(line, "source.yml"))
+# Applies each platform's series of +line+, in order, to a copy of the
+# source +pin+ names.
+def prove(line, pin)
+  named = pin["date"] ? "#{pin.fetch('revision')}, Ruby's master of #{pin['date']}" : pin.fetch("revision")
   Dir.mktmpdir("patches") do |work|
     pristine = source(pin, work)
     YAML.safe_load_file(File.join(line, "series.yml")).each_key do |platform|
@@ -49,12 +54,20 @@ Dir.glob("[0-9]*.[0-9]*").select { |path| File.directory?(path) }.sort.each do |
       FileUtils.cp_r(pristine, tree)
       series = Series.load(line, platform)
       series.apply(tree)
-      puts "#{line}: #{platform}'s #{series.patches.size} patches apply to #{pin.fetch('revision')}"
+      puts "#{line}: #{platform}'s #{series.patches.size} patches apply to #{named}"
     rescue Series::Failure => e
       abort "bin/check: #{line}: #{e.message}"
     end
   end
 end
+
+run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
+
+pins = Dir.glob("[0-9]*.[0-9]*").select { |path| File.directory?(path) }.sort.flat_map do |line|
+  %w[source.yml master.yml].map { |file| File.join(line, file) }.select { |path| File.file?(path) }.map { |path| [line, YAML.safe_load_file(path)] }
+end
+pins.each { |line, pin| prove(line, pin) }
+FileUtils.rm_f(Dir.glob("tmp/*.tar.gz") - pins.map { |_, pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") })
 
 run("reuse", "lint")
 puts "bin/check passed"

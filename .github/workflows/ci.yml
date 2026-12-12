@@ -1,7 +1,7 @@
 # Every gate of this repository on each push to trunk, as a contributor
 # runs it before a push (bin/check): the tests, each platform's series of
-# each line of patches applied in order to the Ruby source the line's
-# source.yml pins, and the REUSE tool.
+# each line of patches applied in order to each Ruby source the line pins,
+# and the REUSE tool.
 #
 # The Ruby is setup-ruby's prebuilt build of the version mise.toml pins,
 # which mise could otherwise compile; mise installs the other tools.
@@ -50,6 +50,16 @@ jobs:
         with:
           cache: false
           version: 2026.10.11
+
+      # The Ruby sources bin/check keeps in tmp/, by the pins that name
+      # them. Ruby serves only its newest snapshot of master, so once Ruby
+      # has made the next one, a run finds master.yml's tarball here or
+      # nowhere.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: tmp/*.tar.gz
+          key: ruby-sources-${{ hashFiles('*/source.yml', '*/master.yml') }}
+          restore-keys: ruby-sources-
 
       - name: Run every gate
         run: mise x -- ruby bin/check
