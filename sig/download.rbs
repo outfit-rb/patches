@@ -1,0 +1,26 @@
+# The file at a URL, downloaded with a word on standard error first and a
+# time limit on each request, and checked against the SHA-256 it is
+# pinned by before anything reads it.
+module Download
+  # Raised when a server answers with an error or too many redirects, or
+  # when a download's SHA-256 isn't the one it is pinned by.
+  class Error < StandardError
+  end
+
+  # The file +url+ serves, at +path+, checked against +sha256+. Downloads
+  # nothing when +path+ already holds a file with that SHA-256, as a
+  # download kept from an earlier run does.
+  #
+  # Raises Error when the file's SHA-256 isn't +sha256+, leaving the file
+  # at +path+. Returns +path+.
+  def self.pinned: (String url, String sha256, String path) -> String
+
+  # Downloads the file +url+ serves into +path+, following at most
+  # +redirects+ redirects. Says on standard error which URL it downloads,
+  # and gives up on a server that takes more than 30 seconds to connect
+  # or 120 seconds to send more.
+  #
+  # Raises Error when the server answers with anything but success or a
+  # redirect, or redirects too often. Returns +path+.
+  def self.file: (String url, String path, ?redirects: Integer) -> String
+end
