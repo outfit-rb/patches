@@ -8,6 +8,10 @@ it, and otherwise answers as a failed call.
 Platforms: ios
 Sources:
 - xord/cruby, Rakefile, lines 299 to 310 at 11d62c4
+SPDX-SnippetBegin
+SPDX-License-Identifier: MIT
+SPDX-SnippetCopyrightText: 2014 xord.org
+SPDX-SnippetComment: Adapted from xord/cruby's Rakefile (lines 299 to 310) at xord/cruby 11d62c4089c37d7ebc5cfd16cca0efd09cab3bcd, which makes the same change to vm_dump.c as a Ruby edit; this patch writes it as a diff.
 ---
 --- a/vm_dump.c
 +++ b/vm_dump.c
@@ -23,3 +27,4 @@ Sources:
          if (r == -1) {
              snprintf(buf, sizeof(buf), "Launching RUBY_ON_BUG command failed.");
          }
+SPDX-SnippetEnd
