@@ -28,6 +28,7 @@ require "yaml"
 require_relative "../lib/build_tools"
 require_relative "../lib/download"
 require_relative "../lib/series"
+require_relative "../lib/tarball"
 
 ROOT = File.expand_path("..", __dir__)
 Dir.chdir(ROOT)
@@ -72,8 +73,9 @@ end
 def unpack(tarball, work)
   folder = File.join(work, "source")
   FileUtils.mkdir_p(folder)
-  run("tar", "-xzf", tarball, "-C", folder, "--strip-components=1")
-  folder
+  Tarball.unpack(tarball, folder)
+rescue Tarball::Error => e
+  abort "bin/check: #{e.message}"
 end
 
 # Applies each platform's series of +line+, in order, to a copy of the

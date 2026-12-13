@@ -1,0 +1,20 @@
+# A gzipped tarball unpacked by the computer's <tt>tar</tt>, which reads
+# it from standard input, so that an archive's path with a colon, as a
+# Windows path has after its drive letter, isn't taken for a remote
+# host's.
+module Tarball
+  # Raised when <tt>tar</tt> can't unpack a tarball. Its message has the
+  # tarball's path and the destination.
+  class Error < StandardError
+  end
+
+  # Unpacks the gzipped tarball at +path+ into the existing folder
+  # +destination+, leaving out the first folder of each entry's name, as
+  # Ruby's tarballs have one folder around everything. <tt>tar</tt>
+  # prints what it says on standard error.
+  #
+  # Raises Error when <tt>tar</tt> fails. Returns +destination+.
+  #
+  #   Tarball.unpack("ruby-4.1.0.tar.gz", "tmp/source") # => "tmp/source"
+  def self.unpack: (String path, String destination) -> String
+end
