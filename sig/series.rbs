@@ -37,7 +37,8 @@ class Series
   # a patch git can't apply to +source+ can't be applied to
   # +destination+ either. A path that +source+ lacks is left out of the
   # copy, as is the old path of a file a patch renames or copies, since
-  # git lists only the new one; #apply refuses such a patch.
+  # git lists only the new one; #apply refuses such a patch. A series of
+  # no patches copies no file.
   #
   # Raises Failure when git can't read a patch, or a patch changes a path
   # outside +source+. Returns +destination+.

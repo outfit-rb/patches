@@ -45,6 +45,9 @@ class Series
   end
 
   private def changed_paths
+    # Given no patch, git apply reads one from standard input.
+    return [] if @patches.empty?
+
     out, error, status = Open3.capture3("git", "apply", "--numstat", "-z", *@patches)
     raise Failure, "git can't read the patches:\n#{error}" unless status.success?
 

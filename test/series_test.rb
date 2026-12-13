@@ -101,6 +101,19 @@ class SeriesTest < Minitest::Test
     assert_match(/\Aa patch changes \.\.\/out\.c, outside /, error.message)
   end
 
+  # A platform can take none of a line's patches, as iOS takes none of
+  # OpenSSL's.
+  def test_a_series_of_no_patches_copies_no_file_and_changes_none
+    File.write(File.join(@line, "series.yml"), "phone: []\n")
+    copy = File.join(@dir, "copy")
+    series = Series.load(@line, "phone")
+
+    series.copy_changed_files(@source, copy)
+    series.apply(copy)
+
+    assert_empty Dir.children(copy)
+  end
+
   def test_a_copy_of_a_missing_patch_is_refused
     File.write(File.join(@line, "series.yml"), "phone:\n  - gone\n")
 
