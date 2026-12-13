@@ -3,6 +3,13 @@
 [tools]
 # Runs bin/check and the tests, and compiles their C with its mkmf.
 ruby = "4.0"
-# The REUSE tool, which checks the licensing of every file.
+# The Python that the REUSE tool runs on.
 python = "3"
-"pipx:reuse" = "6"
+# mise installs the REUSE tool below with uv, so a computer without pipx can
+# install it. Without uv, mise stops with "pipx is required to install
+# pipx:reuse but was not found".
+uv = "0"
+# The REUSE tool, which checks the licensing of every file. On Windows it
+# finds no libmagic, so charset-normalizer, pure Python, detects the
+# encodings of files in its place.
+"pipx:reuse" = { version = "6", extras = "charset-normalizer" }
