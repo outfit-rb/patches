@@ -3,6 +3,7 @@
 require "json"
 require "open3"
 require "rbconfig"
+require "yaml"
 require_relative "test_helper"
 
 # The patches that have openssl.rb tell OpenSSL where a ruby's CA
@@ -51,6 +52,26 @@ class OpenSSLRbTest < Minitest::Test
     assert_empty run_added(patch, {}, files: [BUNDLE, "/etc/pki/tls/certs/ca-bundle.crt"])
     assert_empty run_added(patch, {}, files: [])
     assert_equal({ "SSL_CERT_DIR" => "/etc/certs" }, run_added(patch, { "SSL_CERT_DIR" => "/etc/certs" }, files: [BUNDLE]))
+  end
+
+  # The patches to openssl.rb that tell OpenSSL where the ruby's file is.
+  CA_PATCHES = %w[openssl-bundled-cert-file openssl-windows-bundled-cert-file openssl-bundled-cert-file-fallback].freeze
+
+  # Platforms whose rubies don't look at the computer's files: an iOS app
+  # can't read them, and one in the Simulator would read the Mac's; and
+  # Windows keeps none of them.
+  BUNDLE_ONLY = %w[ios x64-mingw-ucrt aarch64-mingw-ucrt].freeze
+
+  # Every other platform's OpenSSL looks at the computer's files first,
+  # and its openssl.rb falls back on the ruby's file only where the
+  # computer has none, so the two always look at the same files.
+  def test_every_platform_but_ios_and_windows_trusts_the_computer_s_file_first
+    ruby = YAML.safe_load_file(File.join(Patch::ROOT, "4.1", "series.yml"))
+    openssl = YAML.safe_load_file(File.join(Patch::ROOT, "openssl", "3.5", "series.yml"))
+
+    ruby.each { |platform, patches| assert_equal 1, (patches & CA_PATCHES).size, platform }
+    assert_equal ruby.keys - BUNDLE_ONLY, ruby.select { |_, patches| patches.include?("openssl-bundled-cert-file-fallback") }.keys
+    assert_equal ruby.keys - BUNDLE_ONLY, openssl.select { |_, patches| patches.include?("system-default-cert-paths") }.keys
   end
 
   # So the variables are set before the extension's OpenSSL reads them.

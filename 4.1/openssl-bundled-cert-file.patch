@@ -10,7 +10,7 @@ ruby keeps its CA certificates, as rv-ruby's openssl.rb does. So a
 program's ENV gains PORTABLE_RUBY_SSL_CERT_FILE when it requires
 openssl, and holds none before.
 
-Platforms: ios, android, x86_64-linux-musl, aarch64-linux-musl
+Platforms: ios
 Sources:
 - Ruby's ext/openssl/lib/openssl.rb, line 13 at 4.1.0-preview2
 - rv-ruby, Abstract/rv-ruby.rb, lines 205 to 209 at 7a0e584a71

@@ -1,15 +1,15 @@
 Subject: Fall back on the CA certificates a ruby carries where the computer has none
 
-A macOS or glibc Linux ruby's OpenSSL, patched to take the computer's
-CA certificates (openssl/3.5/system-default-cert-paths.patch), finds
-none on a computer that has none of the four files it looks for. The
-patch has openssl.rb, before it loads openssl.so, set SSL_CERT_FILE to
-libexec/cert.pem in the folder two above the ruby's program, where a
-ruby keeps its CA certificates, when that file exists, none of the four
-does, and SSL_CERT_FILE and SSL_CERT_DIR are each unset or empty, as
-jdx/ruby's openssl.rb does.
+A ruby's OpenSSL, patched to take the computer's CA certificates
+(openssl/3.5/system-default-cert-paths.patch), finds none on a computer
+that has none of the four files it looks for. The patch has openssl.rb,
+before it loads openssl.so, set SSL_CERT_FILE to libexec/cert.pem in the
+folder two above the ruby's program, where a ruby keeps its CA
+certificates, when that file exists, none of the four does, and
+SSL_CERT_FILE and SSL_CERT_DIR are each unset or empty, as jdx/ruby's
+openssl.rb does.
 
-Platforms: arm64-darwin, x86_64-linux, aarch64-linux
+Platforms: arm64-darwin, x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl, android
 Sources:
 - Ruby's ext/openssl/lib/openssl.rb, line 13 at 4.1.0-preview2
 - jdx/ruby, libexec/package.rb, bundle_certificates, at ad498b278b

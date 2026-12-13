@@ -11,7 +11,7 @@ CA certificates, as the computer's programs do. OpenSSL still takes
 the file in SSL_CERT_FILE, and the folder in SSL_CERT_DIR, in their
 place when they are set. Windows keeps the code it had.
 
-Platforms: arm64-darwin, x86_64-linux, aarch64-linux
+Platforms: arm64-darwin, x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl, android
 Sources:
 - OpenSSL, crypto/x509/x509_def.c, X509_get_default_cert_dir and X509_get_default_cert_file, lines 88 to 106 at 3.5.10
 - jdx/ruby, libexec/package.rb, patch_openssl_cert_lookup, at ad498b278b

@@ -11,7 +11,7 @@ it, which no other program's OpenSSL reads. This OpenSSL then reads
 SSL_CERT_FILE no more; a ruby's openssl.rb sets PORTABLE_RUBY_SSL_CERT_FILE
 to the file SSL_CERT_FILE holds, when it is set.
 
-Platforms: ios, android, x64-mingw-ucrt, aarch64-mingw-ucrt, x86_64-linux-musl, aarch64-linux-musl
+Platforms: ios, x64-mingw-ucrt, aarch64-mingw-ucrt
 Sources:
 - OpenSSL, include/internal/common.h, X509_CERT_FILE_EVP, line 97 at 3.5.10
 - rv-ruby, Formula/rv-portable-openssl.rb, line 77 at 7a0e584a71

@@ -3,7 +3,7 @@
 ios:
   - portable-ruby-ssl-cert-file
 android:
-  - portable-ruby-ssl-cert-file
+  - system-default-cert-paths
 x64-mingw-ucrt:
   - portable-ruby-ssl-cert-file
 aarch64-mingw-ucrt:
@@ -15,6 +15,6 @@ x86_64-linux:
 aarch64-linux:
   - system-default-cert-paths
 x86_64-linux-musl:
-  - portable-ruby-ssl-cert-file
+  - system-default-cert-paths
 aarch64-linux-musl:
-  - portable-ruby-ssl-cert-file
+  - system-default-cert-paths

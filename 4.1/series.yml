@@ -24,7 +24,7 @@ android:
   - compilers-android-tls-alias
   - setproctitle-phones
   - ruby-embed-ssl-cert-file
-  - openssl-bundled-cert-file
+  - openssl-bundled-cert-file-fallback
 x64-mingw-ucrt:
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
@@ -50,9 +50,9 @@ aarch64-linux:
   - ruby-executed-path-prefix
 x86_64-linux-musl:
   - ruby-embed-ssl-cert-file
-  - openssl-bundled-cert-file
+  - openssl-bundled-cert-file-fallback
   - ruby-executed-path-prefix
 aarch64-linux-musl:
   - ruby-embed-ssl-cert-file
-  - openssl-bundled-cert-file
+  - openssl-bundled-cert-file-fallback
   - ruby-executed-path-prefix
