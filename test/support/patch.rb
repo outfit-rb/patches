@@ -43,9 +43,10 @@ class Patch
     made
   end
 
-  # What the patch adds to +file+, its added lines in order.
-  def added(file)
-    @hunks.fetch(file).flat_map { |hunk| hunk.lines.filter_map { |mark, line| line if mark == "+" } }.join
+  # What the patch adds to +file+, its added lines in order; with
+  # +containing+, only the lines of the hunks that add that text.
+  def added(file, containing: "")
+    @hunks.fetch(file).map { |hunk| hunk.lines.filter_map { |mark, line| line if mark == "+" }.join }.select { |text| text.include?(containing) }.join
   end
 
   private def change(text, hunk)

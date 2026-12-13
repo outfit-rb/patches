@@ -15,7 +15,7 @@ android:
   - configure-android-unversioned-libruby
   - openssl-android-default-cert-file
   - ruby-embed-libruby-path
-  - main-android-executed-path
+  - ruby-executed-path-prefix
   - ruby-embed-source-path
   - prism-embed-source-path
   - umask-permission-bits
@@ -43,12 +43,16 @@ arm64-darwin:
 x86_64-linux:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
 aarch64-linux:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
 x86_64-linux-musl:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file
+  - ruby-executed-path-prefix
 aarch64-linux-musl:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file
+  - ruby-executed-path-prefix
