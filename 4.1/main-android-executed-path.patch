@@ -1,0 +1,69 @@
+Subject: Let the Android ruby program take its prefix from the path it ran as
+
+Built with --enable-load-relative, Ruby derives its prefix from the path
+of the file that contains libruby. On Android the package installer puts
+an app's native libraries, the ruby program and libruby among them, in a
+folder apart from the app's files, and an app runs the program through a
+link beside the ruby's lib/ruby, such as ROOT/bin/ruby. The program took
+its prefix from the folder of native libraries, and found none of Ruby's
+library there. With the patch, the program sets ruby_embed_libruby_path
+(ruby-embed-libruby-path.patch), before Ruby starts, to the path it was
+run as, which Linux gives as AT_EXECFN: the path of the link, not of the
+file it leads to, and the path a search of PATH found, where argv[0] is
+only the name searched for. Ruby takes the prefix of a path that ends in
+/bin/NAME as it takes that of a libruby in /lib, so a program run as
+ROOT/bin/ruby takes ROOT. A relative path is taken from the folder the
+program started in. The lines compile for Android alone, and only the
+ruby program runs them: a program that embeds Ruby sets
+ruby_embed_libruby_path itself. 4096 bytes is PATH_MAX on Linux and
+Android.
+
+Platforms: android
+Sources:
+- Ruby's main.c, main, lines 51 to 63 at 4.1.0-preview2
+- Ruby's ruby.c, ruby_init_loadpath, lines 671 to 768 at 4.1.0-preview2
+- Ruby's thread_pthread.c, linux_main_stack_mapping_end, which reads AT_EXECFN, lines 672 to 687 at 4.1.0-preview2
+- The Linux man-pages project's getauxval(3), AT_EXECFN
+---
+--- a/main.c
++++ b/main.c
+@@ -34,6 +34,29 @@
+ 
+ RUBY_GLOBAL_SETUP
+ 
++#ifdef __ANDROID__
++#include <limits.h>
++#include <stdio.h>
++#include <sys/auxv.h>
++#include <unistd.h>
++
++RUBY_EXTERN const char *ruby_embed_libruby_path;
++
++static char executed_path[PATH_MAX];
++
++static void
++embed_executed_path(void)
++{
++    const char *executed = (const char *)getauxval(AT_EXECFN);
++    char directory[PATH_MAX] = "";
++    int length;
++
++    if (!executed || (*executed != '/' && !getcwd(directory, sizeof directory))) return;
++    length = snprintf(executed_path, sizeof executed_path, "%s%s%s", directory, *directory ? "/" : "", executed);
++    if (length > 0 && (size_t)length < sizeof executed_path) ruby_embed_libruby_path = executed_path;
++}
++#endif
++
+ static int
+ rb_main(int argc, char **argv)
+ {
+@@ -58,6 +81,9 @@
+     setlocale(LC_CTYPE, "");
+ #endif
+ 
++#ifdef __ANDROID__
++    embed_executed_path();
++#endif
+     ruby_sysinit(&argc, &argv);
+     return ruby_start_main(rb_main, argc, argv);
+ }

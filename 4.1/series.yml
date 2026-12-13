@@ -15,6 +15,7 @@ android:
   - configure-android-unversioned-libruby
   - openssl-android-default-cert-file
   - ruby-embed-libruby-path
+  - main-android-executed-path
   - ruby-embed-source-path
   - prism-embed-source-path
   - umask-permission-bits
