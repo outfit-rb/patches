@@ -1,31 +1,38 @@
-Subject: Point OpenSSL at the CA certificates a ruby carries
+Subject: Point OpenSSL at the CA certificates an iOS ruby carries
 
-A ruby's OpenSSL, patched to read its default CA certificate file from
-PORTABLE_RUBY_SSL_CERT_FILE (openssl/3.5/portable-ruby-ssl-cert-file.patch),
-finds none of the ruby's certificates until a process sets that
-variable. The patch has openssl.rb set it, before it loads openssl.so,
-to the file in SSL_CERT_FILE when SSL_CERT_FILE is set, and otherwise to
+OpenSSL looks for its default CA certificate file at a path compiled
+into it, which holds none of an iOS ruby's certificates. The patch has
+openssl.rb, before it loads openssl.so, set SSL_CERT_FILE to
 libexec/cert.pem in the folder two above the ruby's program, where a
-ruby keeps its CA certificates, as rv-ruby's openssl.rb does. So a
-program's ENV gains PORTABLE_RUBY_SSL_CERT_FILE when it requires
-openssl, and holds none before.
+ruby keeps its CA certificates, when that file exists and SSL_CERT_FILE
+and SSL_CERT_DIR are each unset or empty, as jdx/ruby's openssl.rb does
+where the computer has no CA certificates. It looks for none of the
+computer's CA certificate files, which
+openssl-bundled-cert-file-fallback.patch looks for first: an app on an
+iPhone can't read them, and an app in the iOS Simulator reads the Mac's,
+so the Simulator would follow an order that no iPhone follows.
 
 Platforms: ios
 Sources:
 - Ruby's ext/openssl/lib/openssl.rb, line 13 at 4.1.0-preview2
-- rv-ruby, Abstract/rv-ruby.rb, lines 205 to 209 at 7a0e584a71
+- jdx/ruby, libexec/package.rb, bundle_certificates, at ad498b278b
+- outfit-rb/patches#14, on the files an app in the iOS Simulator reads
 SPDX-SnippetBegin
 SPDX-License-Identifier: BSD-2-Clause
 SPDX-SnippetCopyrightText: Homebrew contributors
-SPDX-SnippetComment: Adapted from rv-ruby's Abstract/rv-ruby.rb (lines 205 to 209) at spinel-coop/rv-ruby 7a0e584a71246aaaf5572547b53670267935aaed, which makes the same change to the installed openssl.rb with Homebrew's inreplace.
+SPDX-SnippetCopyrightText: Jeff Dickey
+SPDX-SnippetComment: Adapted from the openssl.rb lines of bundle_certificates in jdx/ruby's libexec/package.rb, which jdx/ruby's commit 7cb40f27cb added, as they stand at ad498b278b97f1c631e3e6db5aafee01ab326901, the commit of its release 4.1.0-preview1-1. The adaptation leaves out their reads of JDX_RUBY_SSL_CERT_FILE and JDX_RUBY_SSL_CERT_DIR and their check of the computer's CA certificate files, and use libexec/cert.pem whatever files the computer has.
 ---
 --- a/ext/openssl/lib/openssl.rb
 +++ b/ext/openssl/lib/openssl.rb
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,10 @@
    (See the file 'COPYING'.)
  =end
  
-+ENV["PORTABLE_RUBY_SSL_CERT_FILE"] = ENV["SSL_CERT_FILE"] || File.expand_path("../../libexec/cert.pem", RbConfig.ruby)
++if ENV["SSL_CERT_FILE"].to_s.empty? && ENV["SSL_CERT_DIR"].to_s.empty?
++  bundled = File.expand_path("../../libexec/cert.pem", RbConfig.ruby)
++  ENV["SSL_CERT_FILE"] = bundled if File.exist?(bundled)
++end
  require 'openssl.so'
  
  require_relative 'openssl/bn'

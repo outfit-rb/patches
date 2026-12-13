@@ -2,40 +2,14 @@
 
 require_relative "test_helper"
 
-# The patches to OpenSSL's source that change where it finds its default
+# The patch to OpenSSL's source that changes where it finds its default
 # CA certificates, shown on this computer: the lines of OpenSSL's own
-# files they change, compiled into an extension against this Ruby, as
+# file it changes, compiled into an extension against this Ruby, as
 # OpenSSL has them and as the patch makes them.
 class OpenSSLDefaultsTest < Minitest::Test
   include CompiledC
 
   LINE = "openssl/3.5"
-
-  # Unpatched, OpenSSL reads its default CA certificate file from
-  # SSL_CERT_FILE. With the patch, it reads it from a variable that no
-  # other program's OpenSSL reads.
-  def test_the_default_file_s_variable_is_one_of_a_ruby_s_own
-    patched = Patch.load("portable-ruby-ssl-cert-file", line: LINE).apply_to("include/internal/common.h", VARIABLE_LINES)
-
-    assert_equal %("SSL_CERT_FILE"\n), compile_and_run("variable", format(VARIABLE_HARNESS, lines: VARIABLE_LINES), VARIABLE_SCRIPT)
-    assert_equal %("PORTABLE_RUBY_SSL_CERT_FILE"\n), compile_and_run("variable", format(VARIABLE_HARNESS, lines: patched), VARIABLE_SCRIPT)
-  end
-
-  # common.h's definitions of the variables OpenSSL reads.
-  VARIABLE_LINES = <<~C
-    #define X509_CERT_DIR_EVP "SSL_CERT_DIR"
-    #define X509_CERT_FILE_EVP "SSL_CERT_FILE"
-    #define CTLOG_FILE_EVP "CTLOG_FILE"
-  C
-
-  VARIABLE_HARNESS = <<~C
-    #include <ruby.h>
-    %<lines>s
-    static VALUE variable(VALUE self) { (void)self; return rb_str_new_cstr(X509_CERT_FILE_EVP); }
-    void Init_variable(void) { rb_define_global_function("cert_file_variable", variable, 0); }
-  C
-
-  VARIABLE_SCRIPT = "require %<extension>s\np cert_file_variable\n"
 
   # Where computers keep their CA certificates, in the order the patch
   # looks: files, then folders.

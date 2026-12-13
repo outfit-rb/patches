@@ -18,7 +18,7 @@ class OpenSSLRbTest < Minitest::Test
   LINES = "=end\n\nrequire 'openssl.so'\n\nrequire_relative 'openssl/bn'\n"
 
   # The variables OpenSSL reads its default CA certificates from.
-  VARIABLES = %w[SSL_CERT_FILE SSL_CERT_DIR PORTABLE_RUBY_SSL_CERT_FILE].freeze
+  VARIABLES = %w[SSL_CERT_FILE SSL_CERT_DIR].freeze
 
   # Where a ruby at /app/ruby keeps its CA certificates on macOS and
   # Linux, as File.expand_path gives it, on Windows with the drive, and
@@ -26,20 +26,24 @@ class OpenSSLRbTest < Minitest::Test
   BUNDLE = File.expand_path("/app/ruby/libexec/cert.pem")
   WINDOWS_BUNDLE = "/app/ruby/lib/ruby/4.1.0/etc/ssl/cert.pem"
 
-  def test_the_ruby_s_file_unless_ssl_cert_file_names_another
-    patch = "openssl-bundled-cert-file"
-
-    assert_equal({ "PORTABLE_RUBY_SSL_CERT_FILE" => BUNDLE }, run_added(patch, {}))
-    assert_equal({ "SSL_CERT_FILE" => "/etc/mine.pem", "PORTABLE_RUBY_SSL_CERT_FILE" => "/etc/mine.pem" },
-      run_added(patch, { "SSL_CERT_FILE" => "/etc/mine.pem" }))
+  # On iOS, the ruby's file unless a variable names another, whatever
+  # files the computer has (BUNDLE_ONLY).
+  def test_on_ios_the_ruby_s_file_unless_a_variable_names_another
+    the_ruby_s_file_unless_a_variable_names_another("openssl-bundled-cert-file", BUNDLE)
   end
-
-  def test_on_windows_the_file_in_ruby_s_library_unless_ssl_cert_file_names_another
-    patch = "openssl-windows-bundled-cert-file"
-
-    assert_equal({ "PORTABLE_RUBY_SSL_CERT_FILE" => WINDOWS_BUNDLE }, run_added(patch, {}))
-    assert_equal({ "SSL_CERT_FILE" => "C:/mine.pem", "PORTABLE_RUBY_SSL_CERT_FILE" => "C:/mine.pem" },
-      run_added(patch, { "SSL_CERT_FILE" => "C:/mine.pem" }))
+  
+  def test_on_windows_the_file_in_ruby_s_library_unless_a_variable_names_another
+    the_ruby_s_file_unless_a_variable_names_another("openssl-windows-bundled-cert-file", WINDOWS_BUNDLE)
+  end
+  
+  private def the_ruby_s_file_unless_a_variable_names_another(patch, bundle)
+    computer = [bundle, "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"]
+  
+    assert_equal({ "SSL_CERT_FILE" => bundle }, run_added(patch, {}, files: computer))
+    assert_equal({ "SSL_CERT_FILE" => bundle }, run_added(patch, { "SSL_CERT_FILE" => "", "SSL_CERT_DIR" => "" }, files: computer))
+    assert_equal({ "SSL_CERT_FILE" => "/etc/mine.pem" }, run_added(patch, { "SSL_CERT_FILE" => "/etc/mine.pem" }, files: computer))
+    assert_equal({ "SSL_CERT_DIR" => "/etc/certs" }, run_added(patch, { "SSL_CERT_DIR" => "/etc/certs" }, files: computer))
+    assert_empty run_added(patch, {}, files: [])
   end
 
   # Only where the computer has none of the files OpenSSL looks for, the
