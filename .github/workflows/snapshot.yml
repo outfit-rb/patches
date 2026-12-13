@@ -51,8 +51,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: outfit-rb/build-tools
-          ref: f9f6008b680170c6455ca62faf6cd63a3d22bdc6
-          path: tmp/build-tools-f9f6008b680170c6455ca62faf6cd63a3d22bdc6
+          ref: e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9
+          path: tmp/build-tools-e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9
           persist-credentials: false
 
       - name: Read the Ruby pin
@@ -74,7 +74,7 @@ jobs:
 
       - name: Record the newest commit, in the folder of master's line
         run: |
-          sh tmp/build-tools-f9f6008b680170c6455ca62faf6cd63a3d22bdc6/.github/scripts/ruby-source.sh record tmp/master.yml
+          sh tmp/build-tools-e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9/.github/scripts/ruby-source.sh record tmp/master.yml
           version=$(sed -n 's/^version: *//p' tmp/master.yml)
           line=$(printf '%s\n' "$version" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p')
           if [ -z "$line" ] || [ ! -d "$line" ]; then

@@ -58,11 +58,11 @@ jobs:
   # later run, so nothing depends on a tarball Ruby still serves.
   source:
     needs: record
-    uses: outfit-rb/build-tools/.github/workflows/source.yml@f9f6008b680170c6455ca62faf6cd63a3d22bdc6 # v0.10.0
+    uses: outfit-rb/build-tools/.github/workflows/source.yml@e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9 # v0.15.3
     permissions:
       contents: read
     with:
-      ref: f9f6008b680170c6455ca62faf6cd63a3d22bdc6 # v0.10.0
+      ref: e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9 # v0.15.3
       record: ${{ needs.record.outputs.path }}
 
   check:

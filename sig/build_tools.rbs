@@ -35,7 +35,7 @@ class BuildTools
   # commit, or at more than one.
   #
   #   BuildTools.pinned(File.read(".github/workflows/ci.yml"))
-  #   # => "f9f6008b680170c6455ca62faf6cd63a3d22bdc6"
+  #   # => "e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9"
   def self.pinned: (String workflow) -> String
 
   # The checkout of build-tools at +commit+, a whole hash, in +folder+,
