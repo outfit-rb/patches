@@ -10,10 +10,6 @@ require_relative "test_helper"
 class PatchedCTest < Minitest::Test
   include CompiledC
 
-  def setup
-    skip "the phones' rubies are built on macOS and Linux" if Gem.win_platform?
-  end
-
   # In an iOS app getgroups fails, and rb_group_member took its -1 for a
   # count, so File::Stat#readable? raised ArgumentError for a file of
   # another group. With the patch the process is in no other group, and
@@ -207,28 +203,52 @@ class PatchedCTest < Minitest::Test
   # The child in an extension of this Ruby's, in a process with an exit
   # handler that ends a forked child, as libbinder ends one with SIGABRT
   # (libs/binder/ProcessState.cpp, verifyNotForked), and with text the C
-  # library holds for standard output.
+  # library holds for standard output. In the child, FORKED_FROM holds the
+  # parent's process id. Two stand-ins give what Windows' C library
+  # differs in: ruby_stop is eval.c's (line 308) with the handler run
+  # before exit, since a handler that an extension registers with atexit
+  # doesn't end the child there; and _exit ends the process without
+  # flushing the C library's streams, as POSIX has it, where Windows'
+  # flushes them.
   FORK_HARNESS = <<~C
     #include <ruby.h>
     #include <stdio.h>
     #include <stdlib.h>
     #include <unistd.h>
+    #ifdef _WIN32
+    # define unflushed_exit(status) TerminateProcess(GetCurrentProcess(), (UINT)(status))
+    #else
+    # define unflushed_exit(status) _exit(status)
+    #endif
+    #undef _exit
+    #define _exit(status) unflushed_exit(status)
     static pid_t parent;
     static void ends_a_child(void) { if (getpid() != parent) _exit(134); }
+    NORETURN(static void ruby_stop_with_handler(int status));
+    static void ruby_stop_with_handler(int status) { status = ruby_cleanup(status); ends_a_child(); exit(status); }
+    #define ruby_stop ruby_stop_with_handler
     static VALUE buffer(VALUE self, VALUE text) { (void)self; fputs(StringValueCStr(text), stdout); return Qnil; }
     %<lines>s
     void
     Init_forked(void)
     {
-        parent = getpid();
-        atexit(ends_a_child);
+        const char *from = getenv("FORKED_FROM");
+        parent = from ? (pid_t)atoi(from) : getpid();
         rb_define_global_function("forked", forked, 0);
         rb_define_global_function("buffer", buffer, 1);
     }
   C
 
+  # The script replaces Process._fork, which a computer with no fork, such
+  # as Windows, can't run: the parent starts the script again as the child,
+  # where Process._fork returns 0.
   FORK_SCRIPT = <<~RUBY
     require %<extension>s
+    def Process._fork
+      return 0 if ENV.key?("FORKED_FROM")
+
+      Process.spawn({"FORKED_FROM" => Process.pid.to_s}, RbConfig.ruby, $0)
+    end
     pid = forked do
       at_exit { $stdout.print "at_exit " }
       buffer "stdio "

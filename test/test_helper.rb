@@ -11,13 +11,15 @@ require_relative "support/patch"
 # that a test shows what the patched C does on this computer.
 module CompiledC
   # Compiles +source+ as the extension +name+, and returns what +script+
-  # prints, formatted with +extension+, the extension's path.
+  # prints, formatted with +extension+, the extension's path. The script
+  # is a file, so that it can start itself again as a program.
   def compile_and_run(name, source, script)
     Dir.mktmpdir do |dir|
       File.write(File.join(dir, "#{name}.c"), source)
       sh(dir, RbConfig.ruby, "-rmkmf", "-e", "create_makefile(#{name.dump})")
       sh(dir, "make")
-      sh(dir, RbConfig.ruby, "-e", format(script, extension: File.join(dir, name).dump))
+      File.write(File.join(dir, "script.rb"), format(script, extension: File.join(dir, name).dump))
+      sh(dir, RbConfig.ruby, "script.rb")
     end
   end
 
