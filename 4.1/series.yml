@@ -25,6 +25,7 @@ android:
   - setproctitle-phones
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file-fallback
+  - process-fork-child-exit
 x64-mingw-ucrt:
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding

@@ -151,4 +151,71 @@ class PatchedCTest < Minitest::Test
       print e.message
     end
   RUBY
+
+  # In an Android app's process, exit runs the destructors of C++ statics
+  # of Android's framework, and libbinder ends a forked child that reaches
+  # one holding a binder proxy, as libgraphicsenv's of the GPU service
+  # does. So a child that fork's block ended with exit 3 ended there. With
+  # the patch the child cleans Ruby up as ruby_stop does, flushes the C
+  # library's streams as exit does, and ends with _exit, running none of
+  # the process's exit handlers.
+  def test_a_forked_child_ends_with_its_status_where_the_process_s_exit_handlers_end_a_child
+    patch = Patch.load("process-fork-child-exit")
+    patched = patch.added("process.c", containing: "stop_forked_child(int status)") + patch.apply_to("process.c", FORK_LINES)
+
+    assert_equal "at_exit 134\n", compile_and_run("forked", format(FORK_HARNESS, lines: FORK_LINES), FORK_SCRIPT)
+    assert_equal "at_exit stdio 3\n", compile_and_run("forked", format(FORK_HARNESS, lines: patched), FORK_SCRIPT)
+  end
+
+  # rb_f_fork's child, after the fork.
+  FORK_LINES = <<~C
+    static VALUE
+    forked(VALUE self)
+    {
+        rb_pid_t pid = NUM2PIDT(rb_funcall(rb_mProcess, rb_intern("_fork"), 0));
+        (void)self;
+        if (pid == 0) {
+            if (rb_block_given_p()) {
+                int status;
+                rb_protect(rb_yield, Qundef, &status);
+                ruby_stop(status);
+            }
+            return Qnil;
+        }
+        return PIDT2NUM(pid);
+    }
+  C
+
+  # The child in an extension of this Ruby's, in a process with an exit
+  # handler that ends a forked child, as libbinder ends one with SIGABRT
+  # (libs/binder/ProcessState.cpp, verifyNotForked), and with text the C
+  # library holds for standard output.
+  FORK_HARNESS = <<~C
+    #include <ruby.h>
+    #include <stdio.h>
+    #include <stdlib.h>
+    #include <unistd.h>
+    static pid_t parent;
+    static void ends_a_child(void) { if (getpid() != parent) _exit(134); }
+    static VALUE buffer(VALUE self, VALUE text) { (void)self; fputs(StringValueCStr(text), stdout); return Qnil; }
+    %<lines>s
+    void
+    Init_forked(void)
+    {
+        parent = getpid();
+        atexit(ends_a_child);
+        rb_define_global_function("forked", forked, 0);
+        rb_define_global_function("buffer", buffer, 1);
+    }
+  C
+
+  FORK_SCRIPT = <<~RUBY
+    require %<extension>s
+    pid = forked do
+      at_exit { $stdout.print "at_exit " }
+      buffer "stdio "
+      exit 3
+    end
+    puts Process.wait2(pid).last.exitstatus
+  RUBY
 end

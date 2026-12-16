@@ -1,0 +1,64 @@
+Subject: End a forked child with _exit after Ruby's cleanup
+
+In an Android app's process, bionic's exit runs the destructors of the
+C++ statics of every library the process has loaded, Android's
+framework among them. libbinder marks the process as forked in its
+pthread_atfork handler and aborts a forked child that calls into it,
+and a static that releases a binder proxy as it is destroyed calls into
+it, as libgraphicsenv's proxy of the GPU service does. So a child that fork's block ended, with exit or at the
+block's end, aborted after Ruby's cleanup, and its parent saw it exit
+1 after Ruby's report of the abort. The patch ends such a child as
+ruby_stop does, with ruby_cleanup, which runs its at_exit procs and
+flushes Ruby's IO, then flushes the C library's streams, as exit does,
+and calls _exit, so the child runs none of the process's exit
+handlers. A child that fork returns nil to goes on running Ruby, and
+ends as the program that embeds Ruby ends it.
+
+Platforms: android
+Sources:
+- Ruby's process.c, rb_call_proc__fork, line 4146, and rb_f_fork, line 4253, and eval.c, ruby_stop, line 308, at 4.1.0-preview2
+- bionic, libc/bionic/exit.cpp, and libc/bionic/atexit.cpp, __cxa_finalize, line 281, at e4df46f
+- Android's frameworks/native, libs/binder/ProcessState.cpp, lines 99 to 101 and 184 to 188, libs/binder/BpBinder.cpp, BpBinder::onLastStrongRef, line 627, and libs/graphicsenv/GraphicsEnv.cpp, getGpuService, lines 313 to 321, at dac2b8c
+---
+--- a/process.c
++++ b/process.c
+@@ -4142,6 +4142,21 @@
+     return Qtrue;
+ }
+ 
++/* A forked child ends as ruby_stop would end it, but with _exit: in an
++   Android app's process, exit runs the destructors of the C++ statics
++   of Android's framework, and libbinder aborts a forked child when one
++   of them releases a binder proxy. ruby_cleanup runs the child's
++   at_exit procs and flushes Ruby's IO, and fflush flushes the C
++   library's streams, as exit would. */
++NORETURN(static void stop_forked_child(int status));
++static void
++stop_forked_child(int status)
++{
++    status = ruby_cleanup(status);
++    fflush(NULL);
++    _exit(status);
++}
++
+ rb_pid_t
+ rb_call_proc__fork(void)
+ {
+@@ -4154,7 +4169,7 @@
+ 
+         if (NIL_P(rb_protect(call_proc__fork_protected, (VALUE)&pid, &state))) {
+             if (getpid() != parent) {
+-                ruby_stop(state);
++                stop_forked_child(state);
+             }
+             rb_jump_tag(state);
+         }
+@@ -4261,7 +4276,7 @@
+         if (rb_block_given_p()) {
+             int status;
+             rb_protect(rb_yield, Qundef, &status);
+-            ruby_stop(status);
++            stop_forked_child(status);
+         }
+         return Qnil;
+     }
