@@ -18,8 +18,11 @@
 # commit .github/workflows/ci.yml calls its workflow at. The tarball it
 # makes stays in tmp/, named by the SHA-256 of the record, so that a
 # move of the record makes another; --master-source TARBALL takes one
-# made already, as CI's job source makes it. Then it checks the licensing
-# with the REUSE tool. It stops at the first gate that fails.
+# made already, as CI's job source makes it. A computer with neither
+# docker nor podman, as a Windows computer is, has git check the commit
+# out and autoconf make its configure instead, in a folder of tmp/ named
+# the same way. Then it checks the licensing with the REUSE tool. It
+# stops at the first gate that fails.
 require "digest"
 require "fileutils"
 require "optparse"
@@ -27,6 +30,7 @@ require "tmpdir"
 require "yaml"
 require_relative "../lib/build_tools"
 require_relative "../lib/download"
+require_relative "../lib/master_source"
 require_relative "../lib/series"
 require_relative "../lib/tarball"
 
@@ -50,22 +54,42 @@ rescue Download::Error => e
   abort "bin/check: #{e.message}"
 end
 
-# The tarball of Ruby's source at the commit in the record at +record+: +given+, or the one in tmp/ that this record made, or else the
-# one build-tools' script makes from it.
-def master(record, given)
-  return given if given
+# Removes what an earlier record or an earlier pin of build-tools left in
+# tmp/, except the paths in +keep+.
+def forget_stale(*keep)
+  stale = Dir.glob(File.join(ROOT, "tmp", "{build-tools-*,#{'[0-9a-f]' * 64}}")).select { |path| File.directory?(path) } - keep
+  FileUtils.rm_rf(stale)
+end
 
+# The tarball of Ruby's source at the commit in the record at +record+,
+# in +made+: the one in it already, or else the one build-tools' script
+# makes from the record in containers of docker or podman.
+def container_made(record, made)
   commit = BuildTools.pinned(File.read(CI))
   tools = File.join(ROOT, "tmp", "build-tools-#{commit}")
-  made = File.join(ROOT, "tmp", Digest::SHA256.file(record).hexdigest)
-  # What an earlier record or an earlier pin of build-tools left.
-  stale = Dir.glob(File.join(ROOT, "tmp", "{build-tools-*,#{'[0-9a-f]' * 64}}")).select { |path| File.directory?(path) } - [tools, made]
-  FileUtils.rm_rf(stale)
+  forget_stale(tools, made)
   tarball = File.join(made, "ruby-source.tar.gz")
   return tarball if File.file?(tarball)
 
   BuildTools.checkout(commit, tools).make_source(record, made)
-rescue BuildTools::Error => e
+end
+
+# Calls the block with the folder that holds Ruby's source at the commit
+# +commit+, the record at +record+ read. The files are those of +given+,
+# a tarball; or, where the computer has docker or podman, of the tarball
+# that a container makes, as Ruby makes its snapshots; or, where it has
+# neither, of the commit that git checks out, with the configure that the
+# computer's autoconf makes, which is all of Ruby's source that a series
+# changes and the repository lacks.
+def master(record, commit, given, &)
+  return unpacked(given, &) if given
+
+  made = File.join(ROOT, "tmp", Digest::SHA256.file(record).hexdigest)
+  return unpacked(container_made(record, made), &) if BuildTools.engine?
+
+  forget_stale(made)
+  yield MasterSource.make(commit.fetch("revision"), commit.fetch("sha256"), File.join(made, "source"))
+rescue BuildTools::Error, MasterSource::Error => e
   abort "bin/check: #{e.message}"
 end
 
@@ -114,7 +138,7 @@ pins.each do |line, pin|
   next unless File.file?(record)
 
   commit = YAML.safe_load_file(record)
-  unpacked(master(record, given)) { |pristine| prove(line, pristine, "#{commit.fetch('revision')[0, 10]}, Ruby's master of #{commit.fetch('date')}") }
+  master(record, commit, given) { |pristine| prove(line, pristine, "#{commit.fetch('revision')[0, 10]}, Ruby's master of #{commit.fetch('date')}") }
 end
 kept = pins.map { |_, pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") }
 FileUtils.rm_f(Dir.glob("tmp/*.tar.gz") - kept)

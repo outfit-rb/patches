@@ -24,6 +24,10 @@ class BuildTools
   # fewer than 1,000 bytes a second for a minute.
   SLOW: Array[String]
 
+  # The programs whose containers the script makes Ruby's source in:
+  # <tt>docker</tt>, then <tt>podman</tt>.
+  ENGINES: Array[String]
+
   # The folder of the checkout.
   attr_reader folder: String
 
@@ -37,6 +41,15 @@ class BuildTools
   #   BuildTools.pinned(File.read(".github/workflows/ci.yml"))
   #   # => "e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9"
   def self.pinned: (String workflow) -> String
+
+  # Whether a program the script makes Ruby's source with, docker or
+  # podman, is in a folder of +path+, a list of folders as the
+  # <tt>PATH</tt> is, as a file whose name is the program's followed by
+  # one of +extensions+ or by nothing. The defaults are the <tt>PATH</tt>
+  # and, as Windows has it, the <tt>PATHEXT</tt>.
+  #
+  #   BuildTools.engine? # => true
+  def self.engine?: (?path: String, ?extensions: Array[String]) -> bool
 
   # The checkout of build-tools at +commit+, a whole hash, in +folder+,
   # fetched from +repository+ with a word on standard error first.

@@ -56,6 +56,35 @@ class BuildToolsTest < Minitest::Test
     assert_equal "the workflow calls outfit-rb/build-tools/.github/workflows/source.yml at more than one commit: #{"a" * 40}, #{"b" * 40}", error.message
   end
 
+  def test_engine_is_true_for_docker_in_a_folder_of_the_path
+    program("docker.exe")
+
+    assert BuildTools.engine?(path: @dir, extensions: [".exe"])
+  end
+
+  def test_engine_is_true_for_podman_after_a_folder_without_one
+    program("podman.exe", folder: File.join(@dir, "bin"))
+
+    assert BuildTools.engine?(path: [@dir, File.join(@dir, "bin")].join(File::PATH_SEPARATOR), extensions: [".exe"])
+  end
+
+  def test_engine_takes_a_program_of_the_name_alone_as_the_system_does
+    path = program("docker")
+
+    assert_equal File.executable?(path), BuildTools.engine?(path: @dir, extensions: [])
+  end
+
+  def test_engine_is_false_when_the_path_has_neither
+    program("docker-compose.exe")
+    FileUtils.mkdir_p(File.join(@dir, "podman.exe"))
+
+    refute BuildTools.engine?(path: @dir, extensions: [".exe"])
+  end
+
+  def test_engine_is_false_for_an_empty_path
+    refute BuildTools.engine?(path: "", extensions: [])
+  end
+
   def test_checkout_holds_the_commit_asked_for_and_no_later_one
     folder = File.join(@dir, "tools")
 
@@ -109,6 +138,15 @@ class BuildToolsTest < Minitest::Test
     error = assert_raises(BuildTools::Error) { tools.make_source("4.1/master.yml", File.join(@dir, "made")) }
 
     assert_match(/\Aruby-source.sh make 4.1\/master.yml .* failed with status 3\z/, error.message)
+  end
+
+  # An executable file called +name+ in +folder+, and its path.
+  private def program(name, folder: @dir)
+    FileUtils.mkdir_p(folder)
+    File.join(folder, name).tap do |path|
+      File.write(path, "")
+      File.chmod(0o755, path)
+    end
   end
 
   # A script at SCRIPT in +tools+ that is a shell script of +body+.

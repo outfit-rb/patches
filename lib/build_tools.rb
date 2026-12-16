@@ -17,6 +17,10 @@ class BuildTools
   # minute.
   SLOW = %w[-c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60].freeze
 
+  # The programs whose containers the script makes Ruby's source in, in the
+  # order it tries them.
+  ENGINES = %w[docker podman].freeze
+
   attr_reader :folder
 
   def self.pinned(workflow)
@@ -25,6 +29,13 @@ class BuildTools
     raise Error, "the workflow calls #{SOURCE} at more than one commit: #{commits.join(', ')}" unless commits.one?
 
     commits.first
+  end
+
+  def self.engine?(path: ENV.fetch("PATH", ""), extensions: ENV.fetch("PATHEXT", "").split(File::PATH_SEPARATOR))
+    path.split(File::PATH_SEPARATOR).product(ENGINES, [""] + extensions).any? do |folder, engine, extension|
+      program = File.join(folder, engine + extension)
+      File.file?(program) && File.executable?(program)
+    end
   end
 
   def self.checkout(commit, folder, repository: REPOSITORY)
