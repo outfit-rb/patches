@@ -1,0 +1,121 @@
+Subject: Let two Dirs share a descriptor on Android, as they do on Linux
+
+On Linux, Dir.for_fd(dir.fileno) makes a second DIR on the descriptor of
+the first, and each DIR's close closes it: the first closes it, and the
+second gets EBADF. Bionic's fdsan owns each directory descriptor by its
+DIR, so fdopendir on a descriptor that another DIR owns, and a closedir
+of one that its DIR doesn't own, end an app's process with "fdsan:
+failed to exchange ownership of file descriptor". fdsan has no call to
+share a descriptor, so the patch opens and closes a DIR that doesn't
+own its descriptor with fdsan's errors off, for the length of that
+call, and has the DIR that closes it first give up its owner. Any other
+DIR opens and closes as before, and so does every DIR on Android before
+API 29, which has no fdsan.
+
+Platforms: android
+Sources:
+- bionic, libc/bionic/dirent.cpp, fdopendir and closedir, and libc/bionic/fdsan.cpp, at main on 2026-12-16
+- bionic, libc/include/android/fdsan.h, at main on 2026-12-16
+---
+--- a/dir.c
++++ b/dir.c
+@@ -510,6 +510,99 @@ static VALUE sym_fifo;
+ static VALUE sym_socket;
+ #endif
+ 
++#if defined(__ANDROID__)
++/* bionic's fdsan ends the process when a DIR takes or closes a
++   descriptor that another owner holds, as Dir.for_fd does with a Dir's
++   fileno, where Linux lets both DIRs close it and the second get EBADF.
++   fdsan has no call to share a descriptor, so a DIR that doesn't own
++   its descriptor is opened and closed with fdsan's errors off, and
++   gives up the descriptor's owner before it closes it. The values are
++   those of bionic's android/fdsan.h, which declares its calls only for
++   API 29 and later; before that there is no fdsan, and dlsym finds
++   none. */
++# include <dlfcn.h>
++# define FDSAN_OWNER_TYPE_DIR 2
++# define FDSAN_ERROR_LEVEL_DISABLED 0
++
++static void *
++fdsan_function(const char *name)
++{
++    return dlsym(RTLD_DEFAULT, name);
++}
++
++static int
++fdsan_errors_off(void)
++{
++    int (*set_error_level)(int) = (int (*)(int))fdsan_function("android_fdsan_set_error_level");
++
++    return set_error_level ? set_error_level(FDSAN_ERROR_LEVEL_DISABLED) : -1;
++}
++
++static void
++fdsan_errors_back(int level)
++{
++    int (*set_error_level)(int) = (int (*)(int))fdsan_function("android_fdsan_set_error_level");
++    int saved_errno = errno;
++
++    if (level >= 0) set_error_level(level);
++    errno = saved_errno;
++}
++
++static uint64_t
++fdsan_owner_of(int fd)
++{
++    uint64_t (*owner_tag)(int) = (uint64_t (*)(int))fdsan_function("android_fdsan_get_owner_tag");
++
++    return owner_tag ? owner_tag(fd) : 0;
++}
++
++static void
++fdsan_disown(int fd)
++{
++    void (*exchange)(int, uint64_t, uint64_t) = (void (*)(int, uint64_t, uint64_t))fdsan_function("android_fdsan_exchange_owner_tag");
++    uint64_t owner = fdsan_owner_of(fd);
++
++    if (owner) exchange(fd, owner, 0);
++}
++
++static int
++dir_owns_its_fd(DIR *dirp)
++{
++    uint64_t (*create_tag)(int, uint64_t) = (uint64_t (*)(int, uint64_t))fdsan_function("android_fdsan_create_owner_tag");
++
++    return !create_tag || fdsan_owner_of(dirfd(dirp)) == create_tag(FDSAN_OWNER_TYPE_DIR, (uint64_t)(uintptr_t)dirp);
++}
++
++static DIR *
++fdopendir_sharing_fd(int fd)
++{
++    DIR *dirp;
++    int level;
++
++    if (!fdsan_owner_of(fd)) return fdopendir(fd);
++    level = fdsan_errors_off();
++    dirp = fdopendir(fd);
++    fdsan_errors_back(level);
++    return dirp;
++}
++
++static int
++closedir_sharing_fd(DIR *dirp)
++{
++    int level, result;
++
++    if (dir_owns_its_fd(dirp)) return closedir(dirp);
++    level = fdsan_errors_off();
++    fdsan_disown(dirfd(dirp));
++    result = closedir(dirp);
++    fdsan_errors_back(level);
++    return result;
++}
++
++# define fdopendir fdopendir_sharing_fd
++# define closedir closedir_sharing_fd
++#endif
++
+ struct dir_data {
+     DIR *dir;
+     const VALUE path;

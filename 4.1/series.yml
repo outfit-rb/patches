@@ -21,6 +21,7 @@ android:
   - umask-permission-bits
   - process-android-unprivileged-ids
   - dir-iftodt
+  - dir-fdsan-shared-descriptor
   - compilers-android-tls-alias
   - setproctitle-phones
   - ruby-embed-ssl-cert-file
