@@ -10,10 +10,24 @@ It is defined between RUBY_SYMBOL_EXPORT_BEGIN and RUBY_SYMBOL_EXPORT_END,
 as Ruby marks every symbol libruby exports, so that a program can set it
 in a shared libruby as in a static one.
 
+Ruby resolves the links in the path dladdr gives it, so the prefix it takes
+is a real folder. RbConfig takes its paths from the real path of the
+rbconfig.rb that require loaded, so $LOAD_PATH and RbConfig name the same
+folders. A path the program names can differ from that: an Android app's
+files folder, /data/user/0/PACKAGE/files, is a link to /data/data/PACKAGE/files,
+so $LOAD_PATH holds the first and RbConfig the second, and
+RbConfig::CONFIG["sitelibdir"] is in $LOAD_PATH under neither name. The
+patch has Ruby resolve the links in the folder of the path the program
+names, as it does for dladdr's, and keep the file's name as given: on
+Android the file is a link to the app's native libraries, which have no
+lib/ruby beside them. A path with no folder, or with a folder Ruby can't
+resolve, stays as given.
+
 Platforms: ios, android
 Sources:
 - Ruby's ruby.c, runtime_libruby_path, lines 594 to 663 at 4.1.0-preview2
 - Ruby's include/ruby/internal/dllexport.h, RUBY_SYMBOL_EXPORT_BEGIN, at 4.1.0-preview2
+- Ruby's file.c, rb_check_realpath and rb_realpath_internal, lines 6518 to 6531 at 4.1.0-preview2
 ---
 --- a/ruby.c
 +++ b/ruby.c
@@ -28,11 +42,24 @@ Sources:
  #if defined(LOAD_RELATIVE)
  static VALUE
  runtime_libruby_path(void)
-@@ -642,6 +646,8 @@
+@@ -642,6 +646,21 @@
      VALUE fname, path;
      const void* addr = (void *)(VALUE)expand_include_path;
  
-+    if (ruby_embed_libruby_path) return rb_str_new_cstr(ruby_embed_libruby_path);
++    if (ruby_embed_libruby_path) {
++        const char *file = strrchr(ruby_embed_libruby_path, '/');
++
++        path = rb_str_new_cstr(ruby_embed_libruby_path);
++        if (file && file != ruby_embed_libruby_path) {
++            fname = rb_str_subseq(path, 0, file - ruby_embed_libruby_path);
++            fname = rb_check_realpath(Qnil, fname, rb_enc_get(fname));
++            if (!NIL_P(fname)) {
++                path = rb_str_dup(fname);
++                rb_str_cat_cstr(path, file);
++            }
++        }
++        return path;
++    }
 +
      if (!dladdr((void *)addr, &dli)) {
          return rb_str_new(0, 0);

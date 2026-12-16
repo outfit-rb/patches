@@ -20,3 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - `4.1/load-linked-extensions.patch`, from the iOS and Android series. It held a change to how `require` finds an extension that a program links into its binary and registers with Ruby. Outfit's iOS and Android rubies ship each extension as a separate dynamic library, so the patch had none to find there. Prism, the one extension Ruby links into its library, loads without the patch.
+
+### Fixed
+
+- `4.1/ruby-embed-libruby-path.patch`, in the series of iOS and Android. Ruby resolves the links in the folder of the path that a program names with `ruby_embed_libruby_path`, as it does in the path of the file that holds `libruby`, and keeps the file's name as the program gave it. When the program names a folder through a link, such as an Android app's files folder, `/data/user/0/PACKAGE/files`, a link to `/data/data/PACKAGE/files`, `$LOAD_PATH` and `RbConfig` name the same folders, so `RbConfig::CONFIG["sitelibdir"]` is in `$LOAD_PATH`. Before, `$LOAD_PATH` named the folders by the first path and `RbConfig` by the second.
