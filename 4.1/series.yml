@@ -53,7 +53,9 @@ x86_64-linux-musl:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file-fallback
   - ruby-executed-path-prefix
+  - file-linux-types
 aarch64-linux-musl:
   - ruby-embed-ssl-cert-file
   - openssl-bundled-cert-file-fallback
   - ruby-executed-path-prefix
+  - file-linux-types

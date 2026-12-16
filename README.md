@@ -101,6 +101,7 @@ $ grep '^Subject:' 4.1/*.patch openssl/*/*.patch
 4.1/configure-macos-check-on-macos.patch:Subject: Check the macOS version only for a macOS target
 4.1/dir-iftodt.patch:Subject: Read each directory entry's type from d_type where IFTODT is missing
 4.1/file-getgroups-failure.patch:Subject: Answer that the process is in no other group where getgroups fails
+4.1/file-linux-types.patch:Subject: Include the Linux kernel's integer types where musl's sys/stat.h leaves them out
 4.1/openssl-android-default-cert-file.patch:Subject: Let OpenSSL read SSL_CERT_FILE and SSL_CERT_DIR in an Android app
 4.1/openssl-bundled-cert-file-fallback.patch:Subject: Fall back on the CA certificates a ruby carries where the computer has none
 4.1/openssl-bundled-cert-file.patch:Subject: Point OpenSSL at the CA certificates an iOS ruby carries
