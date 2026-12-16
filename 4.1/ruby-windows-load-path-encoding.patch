@@ -1,19 +1,23 @@
-Subject: Give Ruby's own $LOAD_PATH entries UTF-8 under every code page
+Subject: Give Ruby's $LOAD_PATH entries an encoding whatever the locale's code page
 
-Ruby makes its own $LOAD_PATH entries, from the folder its DLL is in, as
-strings with no encoding, and on Windows converts each from UTF-8 to the
-locale's encoding. Where the locale cannot hold a folder's name, the
-entry keeps no encoding, and every path made from it cannot be joined
-with a UTF-8 path outside ASCII, as Bundler joins them. That loop runs
-only where the locale's encoding is not UTF-8, so under code page 65001,
-or with no console, every entry stays without one. The patch runs the
-loop whatever the locale, and gives an entry the locale cannot hold
-UTF-8, its encoding.
+Ruby makes the $LOAD_PATH entries that come from the folder its DLL is
+in as strings with no encoding. On Windows, process_options converts
+each from UTF-8 to the locale's encoding: the console's code page when
+there is a console, the ANSI code page when there is none. Where the
+locale cannot hold a folder's name, the conversion leaves the entry
+without an encoding, and a path made from it cannot be joined with a
+UTF-8 path outside ASCII. The loop that makes the conversions runs only
+where the locale's encoding is not UTF-8, so under code page 65001 every
+entry stays without an encoding. The patch runs the loop whatever the
+locale, and gives an entry that the conversion leaves unchanged the
+encoding UTF-8, except an entry that Ruby made from its DLL's folder and
+whose bytes are not valid UTF-8, which stays as it was.
 
 Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
 Sources:
-- Ruby's ruby.c, ruby_init_loadpath and process_options
-- Ruby's localeinit.c, locale_charmap
+- Ruby's ruby.c, runtime_libruby_path, ruby_init_loadpath, process_options, and copy_str, at 4.1.0-preview2
+- Ruby's localeinit.c, locale_charmap, at 4.1.0-preview2
+- Ruby's string.c, rb_str_conv_enc_opts, at 4.1.0-preview2
 ---
 --- a/ruby.c
 +++ b/ruby.c
