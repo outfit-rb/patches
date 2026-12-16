@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
-require "open3"
+require_relative "support/origin"
 require_relative "test_helper"
 require_relative "../lib/build_tools"
 
@@ -17,7 +17,7 @@ class BuildToolsTest < Minitest::Test
     @origin ||= begin
       path = Dir.mktmpdir
       Minitest.after_run { FileUtils.rm_rf(path) }
-      [path, [commit(path, "script", SCRIPT => "#!/bin/sh\necho first\n"), commit(path, "later", "later.txt" => "later\n")]]
+      [path, [Origin.commit(path, "script", SCRIPT => "#!/bin/sh\necho first\n"), Origin.commit(path, "later", "later.txt" => "later\n")]]
     end
   end
 
@@ -130,26 +130,5 @@ class BuildToolsTest < Minitest::Test
     capture_io { return BuildTools.checkout(commit, folder, repository:) }
   end
 
-  private def git(folder, *arguments) = self.class.git(folder, *arguments)
-
-  # A commit of the repository at +repository+ with +files+, by path, and its
-  # hash.
-  def self.commit(repository, message, files)
-    FileUtils.mkdir_p(repository)
-    git(repository, "init", "--quiet") unless File.directory?(File.join(repository, ".git"))
-    files.each do |path, text|
-      FileUtils.mkdir_p(File.dirname(File.join(repository, path)))
-      File.write(File.join(repository, path), text)
-    end
-    git(repository, "add", "-A")
-    git(repository, "-c", "user.name=Tester", "-c", "user.email=tester@example.com", "commit", "--quiet", "-m", message)
-    git(repository, "rev-parse", "HEAD").strip
-  end
-
-  def self.git(folder, *arguments)
-    out, status = Open3.capture2e("git", *arguments, chdir: folder)
-    raise "git #{arguments.join(' ')} failed:\n#{out}" unless status.success?
-
-    out
-  end
+  private def git(folder, *arguments) = Origin.git(folder, *arguments)
 end
