@@ -81,12 +81,24 @@ class PatchedCTest < Minitest::Test
   IFTODT_LINES = "#if defined(IFTODT) && defined(DT_UNKNOWN)\n# define EMULATE_IFTODT 0\n#else\n# define EMULATE_IFTODT 1\n#endif\n"
 
   # The choice in an extension of this Ruby's, on a C library made to
-  # lack IFTODT, as bionic does.
+  # lack IFTODT, as bionic does, and to have the entry types that
+  # bionic's dirent.h has, which a C library with no d_type, such as
+  # Windows', lacks.
   IFTODT_HARNESS = <<~C
     #include <ruby.h>
     #include <dirent.h>
     #include <sys/stat.h>
     #undef IFTODT
+    #undef DT_UNKNOWN
+    #undef DT_FIFO
+    #undef DT_DIR
+    #undef DT_REG
+    #undef DT_LNK
+    #define DT_UNKNOWN 0
+    #define DT_FIFO 1
+    #define DT_DIR 4
+    #define DT_REG 8
+    #define DT_LNK 10
     #define TRUTH(test) ((test) ? Qtrue : Qfalse)
     %<lines>s
     static VALUE types(VALUE self) {
@@ -116,18 +128,24 @@ class PatchedCTest < Minitest::Test
   # rb_file_s_umask's call with an argument.
   UMASK_LINES = "        omask = umask(NUM2MODET(argv[0]));\n"
 
-  # The call in an extension of this Ruby's, with a umask that refuses
-  # a mask as bionic's __umask_chk does (libc/bionic/fortify.cpp, lines
-  # 400 to 406 at 731631f), raising where bionic aborts.
+  # The call in an extension of this Ruby's, with a umask that keeps a
+  # mask as Linux does (kernel/sys.c, lines 1906 to 1910 at v6.12) and
+  # refuses one as bionic's __umask_chk does (libc/bionic/fortify.cpp,
+  # lines 400 to 406 at 731631f), raising where bionic aborts. It is a
+  # stand-in, as Windows' umask keeps only the bits for the owner.
   UMASK_HARNESS = <<~C
     #include <ruby.h>
     #include <sys/stat.h>
+    static mode_t current;
     static mode_t
     checked(mode_t mode)
     {
+        mode_t previous = current;
         if ((mode & 0777) != mode) rb_raise(rb_eRuntimeError, "umask: called with invalid mask %%o", (unsigned int)mode);
-        return umask(mode);
+        current = mode;
+        return previous;
     }
+    #undef umask
     #define umask checked
     static VALUE
     set(VALUE self, VALUE mask)
