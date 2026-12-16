@@ -2,15 +2,17 @@ Subject: Keep a script's name in UTF-8 where the locale's code page lacks it
 
 On Windows, Ruby reads its command line as UTF-8 and then converts the
 script's name, and the real path it runs the script by, to the locale's
-encoding, the console's code page when there is a console, replacing
-every character that code page lacks with "?". A script in a folder
-named outside that code page then fails to load. The patch makes both
-conversions the one Ruby already makes for $LOAD_PATH: rb_str_conv_enc,
-which leaves a name the locale cannot hold as UTF-8.
+encoding: the console's code page when there is a console, the ANSI code
+page when there is none. The conversion replaces every character that
+code page lacks with "?", so a script in a folder named outside that
+code page fails to load. The patch makes both conversions the one Ruby
+already makes for $LOAD_PATH: rb_str_conv_enc, which leaves a name the
+locale cannot hold as UTF-8.
 
 Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
 Sources:
-- Ruby's win32/win32.c, rb_w32_sysinit, and ruby.c, process_options, at 4.1.0-preview1
+- Ruby's win32/win32.c, rb_w32_sysinit, at 4.1.0-preview1
+- Ruby's ruby.c, process_options, and localeinit.c, locale_charmap, at 4.1.0-preview2
 ---
 --- a/ruby.c
 +++ b/ruby.c
