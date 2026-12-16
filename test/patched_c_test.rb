@@ -256,4 +256,137 @@ class PatchedCTest < Minitest::Test
     end
     puts Process.wait2(pid).last.exitstatus
   RUBY
+
+  # iOS marks system() unavailable and has no fork, so Ruby's
+  # rb_spawn_process, which starts a program with system() where fork
+  # doesn't work, must not call it there. Without the patch it calls
+  # system() whether or not configure found it, and where configure
+  # found it, it still does.
+  def test_a_spawn_calls_system_only_where_configure_found_it_and_otherwise_fails_with_eperm
+    patched = Patch.load("process-spawn-without-system").apply_to("process.c", SPAWN_LINES)
+
+    assert_equal "[1, 1, false]\n", compile_and_run("spawn", spawn_harness(SPAWN_LINES, found: false), SPAWN_SCRIPT)
+    assert_equal "[-1, 0, true]\n", compile_and_run("spawn", spawn_harness(patched, found: false), SPAWN_SCRIPT)
+    assert_equal "[1, 1, false]\n", compile_and_run("spawn", spawn_harness(patched, found: true), SPAWN_SCRIPT)
+  end
+
+  # The lines of rb_spawn_process that start a program without fork.
+  SPAWN_LINES = <<~C
+    #if !defined HAVE_WORKING_FORK || USE_SPAWNV
+        VALUE prog;
+        struct rb_execarg sarg;
+    # if !defined HAVE_SPAWNV
+        int status;
+    # endif
+    #endif
+
+    # if defined HAVE_SPAWNV
+        if (pid == -1) {
+            rb_last_status_set(0x7f << 8, pid);
+        }
+    # else
+        status = system(rb_execarg_commandline(eargp, &prog));
+        pid = 1;\t\t\t/* dummy */
+        rb_last_status_set((status & 0xff) << 8, pid);
+    # endif
+  C
+
+  # The lines inside a function that answers the pid, how many times
+  # system() was called, and whether errno is EPERM, with a system() that
+  # counts its calls, where configure found system() (+found+) or not.
+  private def spawn_harness(lines, found:)
+    <<~C
+      #include <ruby.h>
+      #include <errno.h>
+      #undef HAVE_WORKING_FORK
+      #undef HAVE_SPAWNV
+      #undef HAVE_SYSTEM
+      #{'#define HAVE_SYSTEM 1' if found}
+      #define USE_SPAWNV 0
+      #define rb_last_status_set(status, pid) ((void)(status), (void)(pid))
+      #define rb_execarg_commandline(eargp, prog) "true"
+      struct rb_execarg { int unused; };
+      static int calls;
+      static int counted_system(const char *command) { (void)command; calls++; return 0; }
+      #define system counted_system
+      static VALUE
+      spawn_it(VALUE self)
+      {
+          int pid = 0;
+          struct rb_execarg *eargp = NULL;
+          (void)self; (void)eargp;
+      #{lines.chomp}
+          return rb_ary_new_from_args(3, INT2FIX(pid), INT2FIX(calls), errno == EPERM ? Qtrue : Qfalse);
+      }
+      void Init_spawn(void) { rb_define_global_function("spawn_it", spawn_it, 0); }
+    C
+  end
+
+  SPAWN_SCRIPT = <<~RUBY
+    require %<extension>s
+    p spawn_it
+  RUBY
+
+  # On Apple systems file.c defines mutable_CFString_new, which every
+  # normalized path needs, only where fork works, so a Ruby built without
+  # fork, as iOS's is, fails to compile it. The stand-ins for
+  # CoreFoundation let a computer of any system compile the lines.
+  def test_the_cfstring_helper_is_defined_where_fork_doesnt_work
+    patched = Patch.load("file-apple-cfstring-without-fork").apply_to("file.c", CFSTRING_LINES)
+
+    assert_raises(Minitest::Assertion) { compile_and_run("cfstring", cfstring_harness(CFSTRING_LINES), CFSTRING_SCRIPT) }
+    assert_equal "true\n", compile_and_run("cfstring", cfstring_harness(patched), CFSTRING_SCRIPT)
+    assert_equal "true\n", compile_and_run("cfstring", cfstring_harness(patched, fork: true), CFSTRING_SCRIPT)
+  end
+
+  # The lines of file.c that define the helper and the function that
+  # prepares a fork, with the helper's body shortened.
+  CFSTRING_LINES = <<~C
+    # define NORMALIZE_UTF8PATH 1
+
+    # ifdef HAVE_WORKING_FORK
+    static CFMutableStringRef
+    mutable_CFString_new(CFStringRef *s, const char *ptr, rb_len_t len)
+    {
+        return (void)ptr, (void)len, *s = NULL;
+    }
+
+    #   define mutable_CFString_release(m, s) (CFRelease(m), CFRelease(s))
+
+    static void
+    rb_CFString_class_initialize_before_fork(void)
+    {
+    }
+    # endif /* HAVE_WORKING_FORK */
+  C
+
+  private def cfstring_harness(lines, fork: false)
+    <<~C
+      #include <ruby.h>
+      #ifndef __APPLE__
+      # define __APPLE__ 1
+      #endif
+      #undef HAVE_WORKING_FORK
+      #{'#define HAVE_WORKING_FORK 1' if fork}
+      typedef void *CFStringRef;
+      typedef void *CFMutableStringRef;
+      typedef long rb_len_t;
+      #define CFRelease(object) ((void)(object))
+      #{lines.chomp}
+      static VALUE
+      normalize(VALUE self)
+      {
+          CFStringRef s;
+          CFMutableStringRef m = mutable_CFString_new(&s, "/", 1);
+          mutable_CFString_release(m, s);
+          return Qtrue;
+      }
+      void Init_cfstring(void) { rb_define_global_function("normalize", normalize, 0); }
+    C
+  end
+
+  CFSTRING_SCRIPT = <<~RUBY
+    require %<extension>s
+    p normalize
+  RUBY
 end
