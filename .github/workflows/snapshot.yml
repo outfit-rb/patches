@@ -1,9 +1,13 @@
 # Each day, records the newest commit of Ruby's master in master.yml, in
 # the folder of the line that master's version is of, with outfit-rb/
 # build-tools' .github/scripts/ruby-source.sh record, at the commit
-# ci.yml's call of source.yml pins too. When every series applies to
-# Ruby's source at that commit as well as to its line's release
-# (bin/check, which makes the source from the record), the job commits the
+# ci.yml's call of source.yml pins too, and bin/place-master-record. The
+# day master's version is of a line with no folder, that program makes the
+# folder from the newest line's patches and series, without a source.yml,
+# which a line gets once a release of it exists, and the job commits the
+# whole folder. When every series applies to Ruby's source at that commit,
+# and each line that has a release applies to it too (bin/check, which
+# makes the source from the record), the job commits the
 # move to trunk and starts CI on that commit. When a series doesn't apply,
 # the run fails and moves nothing, so the record stays at the newest
 # commit every series applies to, until a commit mends the series and
@@ -75,14 +79,7 @@ jobs:
       - name: Record the newest commit, in the folder of master's line
         run: |
           sh tmp/build-tools-e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9/.github/scripts/ruby-source.sh record tmp/master.yml
-          version=$(sed -n 's/^version: *//p' tmp/master.yml)
-          line=$(printf '%s\n' "$version" | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\)\..*/\1/p')
-          if [ -z "$line" ] || [ ! -d "$line" ]; then
-            echo "::error::Ruby's master is ${version:-of no version}, and there is no folder for its line"
-            exit 1
-          fi
-          rm -f [0-9]*.[0-9]*/master.yml
-          mv tmp/master.yml "$line/master.yml"
+          mise x -- ruby bin/place-master-record tmp/master.yml
 
       - name: Check every series against the record
         id: check
@@ -99,7 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -A -- '*/master.yml'
+          git add -A -- '[0-9]*.[0-9]*'
           revision=$(sed -n 's/^revision: *\(..........\).*/\1/p' ./*/master.yml)
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet -m "build: prove the series against Ruby's master at $revision"
