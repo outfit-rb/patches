@@ -1,0 +1,97 @@
+# Each day, moves each line's source.yml to Ruby's newest release of the
+# line, previews and rcs included, when it is newer than the pin, with
+# bin/move-releases. When every series applies to that release (bin/check,
+# which downloads the tarball and checks it against the SHA-256 the pin
+# holds, which cache.ruby-lang.org's index gave, before anything reads
+# it), the job commits the move to trunk and starts CI on that commit.
+# When a series doesn't apply, or the tarball isn't the one the index
+# described, the run fails and moves nothing, so the pin stays at the
+# release it holds until a commit mends the series or the index, and the
+# next run tries again. It runs before outfit-rb/build-tools' pin watch,
+# at 06:37, so that the builds of a caller's move to a release apply
+# series proven against it. A push made with a run's token starts no
+# workflow, so the job starts CI itself, with workflow_dispatch, which
+# actions: write grants. Every action is pinned by SHA.
+
+name: Releases
+
+on:
+  schedule:
+    - cron: "7 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: releases
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  move:
+    name: Move each line to Ruby's newest release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+    env:
+      MISE_DISABLE_TOOLS: ruby
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: trunk
+
+      # Where bin/check keeps its checkout of the commit, so that it finds
+      # this one at the commit it needs and fetches nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: outfit-rb/build-tools
+          ref: e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9
+          path: tmp/build-tools-e0c2c03bdbd9d162748e3a1bfe4ed4d72a907bb9
+          persist-credentials: false
+
+      - name: Read the Ruby pin
+        id: pin
+        run: |
+          ruby=$(sed -n 's/^ruby = "\([^"]*\)".*/\1/p' mise.toml)
+          [ -n "$ruby" ] || { echo "::error::mise.toml pins no Ruby"; exit 1; }
+          echo "ruby=$ruby" >> "$GITHUB_OUTPUT"
+
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        with:
+          ruby-version: ${{ steps.pin.outputs.ruby }}
+          bundler: none
+
+      - uses: jdx/mise-action@82a612c5ab8bcda7cc5db6b7e81a8e7584c3dc6e # v5.2.3
+        with:
+          cache: false
+          version: 2026.10.11
+
+      - name: Move each line to its newest release
+        run: ruby bin/move-releases
+
+      - name: Check every series against the release
+        id: check
+        run: |
+          if [ -z "$(git status --porcelain -- '[0-9]*.[0-9]*/source.yml')" ]; then
+            echo "moved=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mise x -- ruby bin/check
+          echo "moved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Commit, push, and start CI
+        if: steps.check.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versions=$(git diff --name-only -- '[0-9]*.[0-9]*/source.yml' | xargs sed -n 's|^url: .*/ruby-\(.*\)\.tar\.gz$|\1|p' | paste -sd ' ' - | sed 's/ / and /g')
+          git add -A -- '[0-9]*.[0-9]*/source.yml'
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "build: prove the series against Ruby $versions"
+          git push --quiet origin HEAD:trunk
+          gh workflow run ci.yml --ref trunk
