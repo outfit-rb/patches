@@ -1,0 +1,45 @@
+# The releases of Ruby that cache.ruby-lang.org lists in its
+# <tt>index.txt</tt>, each with the SHA-256 the index gives its tarball.
+# Previews and rcs are releases here: a line's newest release is its
+# release when Ruby has published one, else its newest rc, else its
+# newest preview.
+class RubyReleases
+  # Raised for a version that isn't one of Ruby's releases, such as
+  # <tt>4.1</tt> or <tt>3.4.1-p5</tt>.
+  class Error < StandardError
+  end
+
+  # What a version looks like: <tt>4.1.0</tt>, <tt>4.1.0-rc1</tt>, or
+  # <tt>4.1.0-preview2</tt>.
+  VERSION: Regexp
+
+  # A release's tarball: its +version+, such as <tt>4.1.0-preview2</tt>,
+  # the +url+ of its <tt>.tar.gz</tt>, and the +sha256+ the index gives it.
+  class Release
+    attr_reader version: String
+    attr_reader url: String
+    attr_reader sha256: String
+
+    # The line of Ruby the release is of, such as <tt>4.1</tt>.
+    def line: () -> String
+  end
+
+  # The releases in +index+, the text of <tt>index.txt</tt>: a header row,
+  # then a row of tab-separated name, URL, SHA-1, SHA-256, and SHA-512 for
+  # each file. Takes the <tt>.tar.gz</tt> of each release, and skips the
+  # other archives, snapshots, and versions that aren't releases of a line.
+  def self.parse: (String index) -> RubyReleases
+
+  # A value for +version+ that sorts as Ruby orders releases: a preview
+  # before an rc of the same version, and an rc before the release; a
+  # number as a number, so that 4.1.10 comes after 4.1.9.
+  #
+  # Raises Error when +version+ isn't a release of Ruby.
+  def self.order: (String version) -> Array[Integer]
+
+  def initialize: (Array[Release] releases) -> void
+
+  # The newest release of +line+, such as <tt>"4.1"</tt>, or nil when
+  # Ruby has published none.
+  def newest: (String line) -> Release?
+end
