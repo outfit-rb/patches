@@ -1,0 +1,19 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Moves the record of a commit of Ruby's master into the folder of the
+# line that its version is of, making the folder from the newest line's
+# patches and series when it has none (MasterLine):
+#
+#   mise x -- ruby bin/place-master-record tmp/master.yml
+#
+# snapshot.yml runs it on each day's record.
+require_relative "../lib/master_line"
+
+record = ARGV.fetch(0) { abort "usage: bin/place-master-record RECORD" }
+begin
+  line = MasterLine.place(File.expand_path(record), root: File.expand_path("..", __dir__))
+  puts "bin/place-master-record: #{record} is now #{line}/master.yml"
+rescue MasterLine::Error => e
+  abort "bin/place-master-record: #{e.message}"
+end

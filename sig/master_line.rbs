@@ -1,0 +1,39 @@
+# The folder of the line that Ruby's master is of, and the move of the
+# record of a commit of master into it. On the day master first reports a
+# version of a line that has no folder, the folder is made from the
+# newest line's patches and series, so that bin/check proves them against
+# master's commit before any release of the line exists to pin in a
+# <tt>source.yml</tt>.
+class MasterLine
+  # Raised when the record's version is of no line, and when there is no
+  # line to make a new line's folder from.
+  class Error < StandardError
+  end
+
+  # What names a line of Ruby's patches: its major and minor numbers.
+  LINE: Regexp
+
+  # The files of the newest line, as globs, that a new line takes: its
+  # patches and its series.
+  COPIED: Array[String]
+
+  # Moves the record at +record+, a commit of Ruby's master, into the
+  # folder of the line its version is of, under +root+, and leaves no
+  # other line with a record. When the line has no folder, makes it first,
+  # from the newest line's <tt>*.patch</tt> files and <tt>series.yml</tt>
+  # and neither its <tt>source.yml</tt> nor its record. A folder that
+  # exists keeps every file it has. Returns the line, such as
+  # <tt>"4.2"</tt>.
+  #
+  # Raises Error when the version is of no line, or when a new line has no
+  # line to be made from; it changes nothing then.
+  #
+  #   MasterLine.place("tmp/master.yml") # => "4.2"
+  def self.place: (String record, ?root: String) -> String
+
+  # The lines of Ruby's patches under +root+.
+  def initialize: (String root) -> void
+
+  # Moves +record+ as MasterLine.place does.
+  def place: (String record) -> String
+end
