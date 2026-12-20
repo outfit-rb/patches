@@ -6,7 +6,8 @@ require_relative "test_helper"
 # What every line of patches holds: patches that each say why and where,
 # and a series for each platform that names only patches there are, and
 # takes every patch whose header names that platform; and the one line
-# of Ruby's that Ruby's master is of, which records a commit of master too.
+# of Ruby's that Ruby's master is of, which records a commit of master too,
+# and which alone may have no release pinned, while no release of it exists.
 class PatchesTest < Minitest::Test
   # Each line, by its folder under the root: Ruby's, such as 4.1, and
   # OpenSSL's, such as openssl/3.5.
@@ -57,6 +58,13 @@ class PatchesTest < Minitest::Test
 
     assert_match(/\A\h{40}\z/, record.fetch("revision"))
     assert_match(/@sha256:\h{64}\z/, record.fetch("image"))
+  end
+
+  def test_a_line_has_a_source_yml_unless_it_is_the_line_that_records_ruby_s_master
+    unpinned = LINES.reject { |line| File.file?(File.join(Patch::ROOT, line, "source.yml")) }
+    recording = LINES.select { |line| File.file?(File.join(Patch::ROOT, line, "master.yml")) }
+
+    assert_empty unpinned - recording, "lines with no release to prove their series against, and no commit of master"
   end
 
   private def record(line) = YAML.safe_load_file(File.join(Patch::ROOT, line, "master.yml"))

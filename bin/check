@@ -8,9 +8,10 @@
 # runs the tests; applies each platform's series of each line of patches,
 # in order, to each source the line pins: the release in its source.yml,
 # and, for the line Ruby's master is of, Ruby's source at the commit in
-# its master.yml. A line of Ruby's patches is a folder at the root,
-# such as 4.1, and a line of OpenSSL's a folder in openssl/, such as
-# openssl/3.5. It downloads each release into tmp/ once, checks it
+# its master.yml, whether or not the line has a source.yml, which it gets
+# once a release of it exists. A line of Ruby's patches is a folder at
+# the root, such as 4.1, and a line of OpenSSL's a folder in openssl/,
+# such as openssl/3.5. It downloads each release into tmp/ once, checks it
 # against its SHA-256, and keeps only the pinned ones there. Ruby's
 # repository holds no configure, which some patches change, so the source
 # of a commit is made as Ruby makes its snapshots, from the record, in
@@ -131,16 +132,17 @@ OptionParser.new { |options| options.on("--master-source TARBALL", "Ruby's sourc
 run(RbConfig.ruby, "-Itest", "-e", 'Dir.glob("test/**/*_test.rb").sort.each { |file| require File.expand_path(file) }')
 
 lines = Dir.glob(["[0-9]*.[0-9]*", "openssl/[0-9]*.[0-9]*"]).select { |path| File.directory?(path) }.sort
-pins = lines.filter_map { |line| [line, YAML.safe_load_file(File.join(line, "source.yml"))] if File.file?(File.join(line, "source.yml")) }
-pins.each do |line, pin|
-  unpacked(release(pin)) { |pristine| prove(line, pristine, pin["revision"] || pin.fetch("version")) }
+pins = lines.filter_map { |line| [line, YAML.safe_load_file(File.join(line, "source.yml"))] if File.file?(File.join(line, "source.yml")) }.to_h
+lines.each do |line|
+  pin = pins[line]
+  unpacked(release(pin)) { |pristine| prove(line, pristine, pin["revision"] || pin.fetch("version")) } if pin
   record = File.join(line, "master.yml")
   next unless File.file?(record)
 
   commit = YAML.safe_load_file(record)
   master(record, commit, given) { |pristine| prove(line, pristine, "#{commit.fetch('revision')[0, 10]}, Ruby's master of #{commit.fetch('date')}") }
 end
-kept = pins.map { |_, pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") }
+kept = pins.values.map { |pin| File.join("tmp", "#{pin.fetch('sha256')}.tar.gz") }
 FileUtils.rm_f(Dir.glob("tmp/*.tar.gz") - kept)
 
 run("reuse", "lint")
