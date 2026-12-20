@@ -327,6 +327,72 @@ class PatchedCTest < Minitest::Test
     p spawn_it
   RUBY
 
+  # Ruby's rb_dir_getwd_ospath returns the string that dir.c caches, and
+  # process.c hides what it saves of the working folder to restore after a
+  # spawn, which clears its class. Without fork, a spawn given chdir: hid
+  # the cached string, and the next Dir.getwd shared a string with no
+  # class, whose first method call ended the process. With the patch the
+  # spawn hides a copy.
+  def test_a_spawn_with_chdir_saves_a_copy_of_the_working_folder_and_leaves_the_cached_string_its_class
+    patched = Patch.load("process-spawn-chdir-saves-copy").apply_to("process.c", CHDIR_LINES)
+
+    assert_equal "[false, \"/\"]\n", compile_and_run("chdir", chdir_harness(CHDIR_LINES), CHDIR_SCRIPT)
+    assert_equal "[true, \"/\"]\n", compile_and_run("chdir", chdir_harness(patched), CHDIR_SCRIPT)
+  end
+
+  # rb_execarg_run_options' lines that save the working folder.
+  CHDIR_LINES = <<~C.gsub(/^/, "    ")
+    if (eargp->chdir_given) {
+        if (sargp) {
+            sargp->chdir_given = 1;
+            sargp->chdir_dir = hide_obj(rb_dir_getwd_ospath());
+        }
+        if (chdir(RSTRING_PTR(eargp->chdir_dir)) == -1) { /* async-signal-safe */
+            ERRMSG("chdir");
+            return -1;
+        }
+    }
+  C
+
+  # The lines in a function that answers whether the cached string still
+  # has its class, and what the saved string holds, with dir.c's
+  # rb_dir_getwd_ospath, which returns one cached string every time, and
+  # process.c's hide_obj.
+  private def chdir_harness(lines)
+    <<~C
+      #include <ruby.h>
+      #define hide_obj rb_obj_hide
+      #define ERRMSG(msg) ((void)(msg))
+      struct rb_execarg { int chdir_given; VALUE chdir_dir; };
+      static VALUE last_cwd;
+      static VALUE
+      rb_dir_getwd_ospath(void)
+      {
+          if (!last_cwd) {
+              last_cwd = rb_str_freeze(rb_str_new_cstr("/"));
+              rb_gc_register_address(&last_cwd);
+          }
+          return last_cwd;
+      }
+      static VALUE
+      save_cwd(VALUE self)
+      {
+          struct rb_execarg given = {1, rb_str_new_cstr("/")}, saved = {0, Qnil};
+          struct rb_execarg *eargp = &given, *sargp = &saved;
+          char errmsg[1];
+          (void)self; (void)errmsg;
+      #{lines.chomp}
+          return rb_ary_new_from_args(2, RBASIC_CLASS(last_cwd) ? Qtrue : Qfalse, rb_str_new(RSTRING_PTR(saved.chdir_dir), RSTRING_LEN(saved.chdir_dir)));
+      }
+      void Init_chdir(void) { rb_define_global_function("save_cwd", save_cwd, 0); }
+    C
+  end
+
+  CHDIR_SCRIPT = <<~RUBY
+    require %<extension>s
+    p save_cwd
+  RUBY
+
   # On Apple systems file.c defines mutable_CFString_new, which every
   # normalized path needs, only where fork works, so a Ruby built without
   # fork, as iOS's is, fails to compile it. The stand-ins for

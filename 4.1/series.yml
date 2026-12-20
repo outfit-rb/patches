@@ -4,6 +4,7 @@ ios:
   - psych-given-libyaml
   - vm-dump-without-system
   - process-spawn-without-system
+  - process-spawn-chdir-saves-copy
   - file-apple-cfstring-without-fork
   - ruby-embed-libruby-path
   - configure-macos-check-on-macos
