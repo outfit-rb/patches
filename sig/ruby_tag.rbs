@@ -1,0 +1,20 @@
+# The commit that Ruby's repository tags a release at, which a
+# <tt>source.yml</tt> records as the release's revision.
+module RubyTag
+  # Raised when git can't list the repository's tags, or the repository
+  # has no tag for the version.
+  class Error < StandardError
+  end
+
+  # Where Ruby's releases are tagged.
+  REPOSITORY: String
+
+  # The first ten characters of the commit that +repository+ tags the
+  # release +version+ at, such as <tt>4.1.0-preview2</tt>, as
+  # <tt>v4.1.0-preview2</tt>, whether the tag is lightweight or annotated.
+  # Says on standard error which tag it looks up, and gives up on a server
+  # that sends under 1,000 bytes a second for a minute.
+  #
+  # Raises Error when git fails or the tag isn't there.
+  def self.revision: (String version, ?repository: String) -> String
+end

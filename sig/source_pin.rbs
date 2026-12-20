@@ -1,0 +1,22 @@
+# The record of the release of Ruby that a line's series are proven to
+# apply to: the <tt>source.yml</tt> in the line's folder, with the
+# comment that says what it is, and the release's +revision+, +url+, and
+# +sha256+.
+class SourcePin
+  # Raised when the record's URL isn't a tarball of a release of Ruby.
+  class Error < StandardError
+  end
+
+  # The record in the file at +path+.
+  def initialize: (String path) -> void
+
+  # The version of Ruby the record pins, such as <tt>4.1.0-preview2</tt>,
+  # which its URL names.
+  #
+  # Raises Error when the URL isn't <tt>ruby-VERSION.tar.gz</tt>.
+  def version: () -> String
+
+  # Rewrites the record to pin +release+, made at the commit +revision+,
+  # and keeps the comment above the record.
+  def move_to: (RubyReleases::Release release, String revision) -> void
+end
