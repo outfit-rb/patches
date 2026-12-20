@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "socket"
 require_relative "support/origin"
 require_relative "test_helper"
 require_relative "../lib/ruby_tag"
@@ -49,6 +50,17 @@ class RubyTagTest < Minitest::Test
     assert_match(/\Agit .*ls-remote.* failed/, error.message)
   end
 
+  def test_revision_gives_up_on_a_server_that_never_answers
+    server = TCPServer.new("127.0.0.1", 0)
+    repository = "http://127.0.0.1:#{server.addr[1]}/ruby.git"
+
+    error = assert_raises(RubyTag::Error) { revision("4.1.0", repository:, timeout: 0.5) }
+
+    assert_equal "git ls-remote #{repository} gave no answer in 0.5 seconds", error.message
+  ensure
+    server&.close
+  end
+
   def test_revision_says_on_standard_error_what_it_looks_up
     Origin.git(@origin, "tag", "v4.1.0")
 
@@ -57,7 +69,7 @@ class RubyTagTest < Minitest::Test
     assert_equal "Looking up the tag v4.1.0 of Ruby in #{@origin}\n", error
   end
 
-  private def revision(version, repository: @origin)
-    capture_io { return RubyTag.revision(version, repository:) }
+  private def revision(version, repository: @origin, **limit)
+    capture_io { return RubyTag.revision(version, repository:, **limit) }
   end
 end

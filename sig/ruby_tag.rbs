@@ -9,12 +9,18 @@ module RubyTag
   # Where Ruby's releases are tagged.
   REPOSITORY: String
 
+  # Seconds a lookup may take.
+  TIMEOUT: Integer
+
   # The first ten characters of the commit that +repository+ tags the
   # release +version+ at, such as <tt>4.1.0-preview2</tt>, as
   # <tt>v4.1.0-preview2</tt>, whether the tag is lightweight or annotated.
   # Says on standard error which tag it looks up, and gives up on a server
-  # that sends under 1,000 bytes a second for a minute.
+  # that sends under 1,000 bytes a second for a minute, and on one that
+  # gives no answer in +timeout+ seconds.
   #
-  # Raises Error when git fails or the tag isn't there.
-  def self.revision: (String version, ?repository: String) -> String
+  # Raises Error when git fails or times out, or the tag isn't there.
+  def self.revision: (String version, ?repository: String, ?timeout: Numeric) -> String
+
+  def self.ls_remote: (String repository, Numeric timeout, *String refs) -> [String, String, Process::Status]
 end
