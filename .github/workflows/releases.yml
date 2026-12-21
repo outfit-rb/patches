@@ -11,7 +11,9 @@
 # at 06:37, so that the builds of a caller's move to a release apply
 # series proven against it. A push made with a run's token starts no
 # workflow, so the job starts CI itself, with workflow_dispatch, which
-# actions: write grants. Every action is pinned by SHA.
+# actions: write grants. When a step fails, the job's last step writes the
+# failure into the open issue titled for the workflow, or opens one
+# (.github/scripts/report-failure.sh). Every action is pinned by SHA.
 
 name: Releases
 
@@ -38,6 +40,8 @@ jobs:
     permissions:
       contents: write
       actions: write
+      # One issue for the workflow, written by the last step.
+      issues: write
     env:
       MISE_DISABLE_TOOLS: ruby
     steps:
@@ -95,3 +99,16 @@ jobs:
             commit --quiet -m "build: prove the series against Ruby $versions"
           git push --quiet origin HEAD:trunk
           gh workflow run ci.yml --ref trunk
+
+      # The job is red and moves nothing, so this writes the failure into
+      # an issue, which is how a person finds out. The step is the job's
+      # last, and the only one that needs issues: write.
+      - name: Report the failure in an issue
+        if: failure()
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.workflow }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: sh .github/scripts/report-failure.sh "$WORKFLOW" "$RUN"
