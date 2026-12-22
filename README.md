@@ -15,7 +15,7 @@ Report a vulnerability privately, as the [security policy](SECURITY.md) says. To
 
 ## License
 
-The patches are under [MIT-0](LICENSES/MIT-0.txt), and some have code from other projects, whose licenses ask more: see [the patches' licenses](https://github.com/outfit-rb/.github/blob/trunk/docs/reference/patches.md#licenses). The code that checks them is under [AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt), and the documentation under [CC-BY-SA-4.0](LICENSES/CC-BY-SA-4.0.txt). [`REUSE.toml`](REUSE.toml) gives the license of every file.
+The patches are under [MIT-0](LICENSES/MIT-0.txt), and some have code from other projects, whose licenses require more: see [the patches' licenses](https://github.com/outfit-rb/.github/blob/trunk/docs/reference/patches.md#licenses). The code that checks them is under [AGPL-3.0-or-later](LICENSES/AGPL-3.0-or-later.txt), and the documentation under [CC-BY-SA-4.0](LICENSES/CC-BY-SA-4.0.txt). [`REUSE.toml`](REUSE.toml) gives the license of every file.
 
 ## How this was made
 
