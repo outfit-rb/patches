@@ -36,12 +36,21 @@ class Series
   end
 
   def apply(source)
+    environment = no_repository_around(source)
     @patches.each do |patch|
       %w[--check --apply].each do |mode|
-        out, status = Open3.capture2e("git", "apply", mode, patch, chdir: source)
+        out, status = Open3.capture2e(environment, "git", "apply", mode, patch, chdir: source)
         raise Failure, "#{File.basename(patch)} does not apply to #{source}:\n#{out}" unless status.success?
       end
     end
+  end
+
+  # In a subfolder of a repository, git apply skips a patch that has a
+  # "diff --git" header, and exits 0. So git must find no repository
+  # around +source+: it looks in no ceiling directory or above, and
+  # these two variables would name one without a look.
+  private def no_repository_around(source)
+    {"GIT_CEILING_DIRECTORIES" => File.dirname(File.realpath(source)), "GIT_DIR" => nil, "GIT_WORK_TREE" => nil}
   end
 
   private def changed_paths

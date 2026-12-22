@@ -101,6 +101,49 @@ class SeriesTest < Minitest::Test
     assert_match(/\Aa patch changes \.\.\/out\.c, outside /, error.message)
   end
 
+  # In a subfolder of a repository, git apply skips a patch that has a
+  # "diff --git" header, and exits 0. Builds unpack Ruby's source inside
+  # a checkout.
+  def test_applies_a_patch_with_a_git_header_inside_a_repository
+    repository(@dir)
+
+    Series.new([git_patch]).apply(@source)
+
+    assert_equal "uno\ntwo\nthree\n", File.read(File.join(@source, "a.c"))
+  end
+
+  def test_applies_to_a_relative_source_inside_a_repository
+    repository(@dir)
+    patch = git_patch
+
+    Dir.chdir(@dir) { Series.new([patch]).apply("source") }
+
+    assert_equal "uno\ntwo\nthree\n", File.read(File.join(@source, "a.c"))
+  end
+
+  def test_applies_to_a_link_to_a_source_inside_a_repository
+    repository(@dir)
+    Dir.mktmpdir do |elsewhere|
+      link = File.join(elsewhere, "linked")
+      File.symlink(@source, link)
+
+      Series.new([git_patch]).apply(link)
+    end
+
+    assert_equal "uno\ntwo\nthree\n", File.read(File.join(@source, "a.c"))
+  end
+
+  # A git hook runs with such variables set, and they name a repository
+  # that git then doesn't have to look for.
+  def test_applies_in_an_environment_that_names_a_repository
+    repository(@dir)
+    named = {"GIT_DIR" => File.join(@dir, ".git"), "GIT_WORK_TREE" => @dir}
+
+    with_environment(named) { Series.new([git_patch]).apply(@source) }
+
+    assert_equal "uno\ntwo\nthree\n", File.read(File.join(@source, "a.c"))
+  end
+
   # A platform can take none of a line's patches, as iOS takes none of
   # OpenSSL's.
   def test_a_series_of_no_patches_copies_no_file_and_changes_none
@@ -130,5 +173,25 @@ class SeriesTest < Minitest::Test
     start = (name == "first") ? 1 : 2
     File.write(File.join(@line, "#{name}.patch"),
       "Subject: #{name}\n\n---\n--- a/a.c\n+++ b/a.c\n@@ -#{start},#{old_lines} +#{start},#{new_lines} @@\n#{before}#{change}#{after}")
+  end
+
+  # A patch of a.c with the header git diff writes.
+  private def git_patch
+    File.join(@line, "git.patch").tap do |path|
+      File.write(path, "diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c\n@@ -1,2 +1,2 @@\n-one\n+uno\n two\n")
+    end
+  end
+
+  private def repository(folder)
+    out, status = Open3.capture2e({"GIT_DIR" => nil, "GIT_WORK_TREE" => nil}, "git", "init", "--quiet", folder)
+    assert status.success?, out
+  end
+
+  private def with_environment(variables)
+    before = variables.to_h { |name, _| [name, ENV[name]] }
+    ENV.update(variables)
+    yield
+  ensure
+    ENV.update(before)
   end
 end
