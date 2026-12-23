@@ -31,12 +31,14 @@ android:
   - openssl-bundled-cert-file-fallback
   - process-fork-child-exit
 x64-mingw-ucrt:
+  - configure-windows-len-64-bits
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
   - ruby-embed-ssl-cert-file
   - openssl-windows-bundled-cert-file
 aarch64-mingw-ucrt:
+  - configure-windows-len-64-bits
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
