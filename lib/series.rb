@@ -7,6 +7,14 @@ require "yaml"
 class Series
   class Failure < StandardError; end
 
+  # git apply writes a patched file with the line endings that the
+  # computer's configuration and attributes files ask for, such as the
+  # CRLF of Git for Windows' core.autocrlf. These have it write LF.
+  # "input", unlike "false", also has it match a source checked out with
+  # CRLF.
+  LINE_ENDINGS = ["core.autocrlf=input", "core.attributesFile=#{File::NULL}"].flat_map { |setting| ["-c", setting] }.freeze
+  private_constant :LINE_ENDINGS
+
   attr_reader :patches
 
   def self.load(line, platform)
@@ -36,10 +44,10 @@ class Series
   end
 
   def apply(source)
-    environment = no_repository_around(source)
+    environment = git_environment(source)
     @patches.each do |patch|
       %w[--check --apply].each do |mode|
-        out, status = Open3.capture2e(environment, "git", "apply", mode, patch, chdir: source)
+        out, status = Open3.capture2e(environment, "git", *LINE_ENDINGS, "apply", mode, patch, chdir: source)
         raise Failure, "#{File.basename(patch)} does not apply to #{source}:\n#{out}" unless status.success?
       end
     end
@@ -48,9 +56,11 @@ class Series
   # In a subfolder of a repository, git apply skips a patch that has a
   # "diff --git" header, and exits 0. So git must find no repository
   # around +source+: it looks in no ceiling directory or above, and
-  # these two variables would name one without a look.
-  private def no_repository_around(source)
-    {"GIT_CEILING_DIRECTORIES" => File.dirname(File.realpath(source)), "GIT_DIR" => nil, "GIT_WORK_TREE" => nil}
+  # these two variables would name one without a look. The last keeps git
+  # from the system's attributes file, which no setting of LINE_ENDINGS
+  # replaces.
+  private def git_environment(source)
+    {"GIT_CEILING_DIRECTORIES" => File.dirname(File.realpath(source)), "GIT_DIR" => nil, "GIT_WORK_TREE" => nil, "GIT_ATTR_NOSYSTEM" => "1"}
   end
 
   private def changed_paths

@@ -144,6 +144,21 @@ class SeriesTest < Minitest::Test
     assert_equal "uno\ntwo\nthree\n", File.read(File.join(@source, "a.c"))
   end
 
+  # Git for Windows sets core.autocrlf, which also checks a source out
+  # with CRLF, and a user's attributes file can ask for CRLF too. Ruby's
+  # source has LF.
+  def test_writes_lf_whatever_line_endings_git_is_configured_for
+    File.binwrite(File.join(@dir, "crlf"), "* text eol=crlf\n")
+    settings = ["autocrlf = true", "attributesFile = #{File.join(@dir, 'crlf')}"]
+    settings.product(["\n", "\r\n"]).each do |setting, ending|
+      File.binwrite(File.join(@source, "a.c"), "one#{ending}two#{ending}three#{ending}")
+
+      with_git_configuration("[core]\n\t#{setting}\n") { Series.new([git_patch]).apply(@source) }
+
+      assert_equal "uno\ntwo\nthree\n", File.binread(File.join(@source, "a.c")), "with #{setting}, a source with #{ending.inspect}"
+    end
+  end
+
   # A platform can take none of a line's patches, as iOS takes none of
   # OpenSSL's.
   def test_a_series_of_no_patches_copies_no_file_and_changes_none
@@ -178,13 +193,20 @@ class SeriesTest < Minitest::Test
   # A patch of a.c with the header git diff writes.
   private def git_patch
     File.join(@line, "git.patch").tap do |path|
-      File.write(path, "diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c\n@@ -1,2 +1,2 @@\n-one\n+uno\n two\n")
+      File.binwrite(path, "diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c\n@@ -1,2 +1,2 @@\n-one\n+uno\n two\n")
     end
   end
 
   private def repository(folder)
     out, status = Open3.capture2e({"GIT_DIR" => nil, "GIT_WORK_TREE" => nil}, "git", "init", "--quiet", folder)
     assert status.success?, out
+  end
+
+  # Calls the block with +text+ as the whole of the git configuration.
+  private def with_git_configuration(text, &)
+    path = File.join(@dir, "gitconfig")
+    File.binwrite(path, text)
+    with_environment({"GIT_CONFIG_GLOBAL" => path, "GIT_CONFIG_NOSYSTEM" => "1"}, &)
   end
 
   private def with_environment(variables)

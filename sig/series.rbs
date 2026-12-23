@@ -47,7 +47,10 @@ class Series
   # Applies each patch, in order, to the source tree +source+, checking
   # first that git can apply it whole. Runs <tt>git</tt> in +source+, which
   # doesn't have to be a git repository. A patch's paths are relative to
-  # +source+, also where +source+ is a folder inside a repository.
+  # +source+, also where +source+ is a folder inside a repository. Writes
+  # each patched file with LF line endings, whatever the computer's git
+  # configuration and attributes files ask for, also where the source has
+  # CRLF.
   #
   # Raises Failure at the first patch git can't apply, leaving the ones
   # before it applied and that one unapplied. Returns the patches.
