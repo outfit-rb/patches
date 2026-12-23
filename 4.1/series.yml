@@ -32,6 +32,7 @@ android:
   - process-fork-child-exit
 x64-mingw-ucrt:
   - configure-windows-len-64-bits
+  - configure-windows-yjit
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
@@ -39,6 +40,7 @@ x64-mingw-ucrt:
   - openssl-windows-bundled-cert-file
 aarch64-mingw-ucrt:
   - configure-windows-len-64-bits
+  - configure-windows-yjit
   - ruby-windows-script-name-encoding
   - ruby-windows-load-path-encoding
   - openssl-windows-winsock-first
