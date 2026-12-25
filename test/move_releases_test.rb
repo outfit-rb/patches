@@ -5,17 +5,19 @@ require "open3"
 require "rbconfig"
 require "yaml"
 require_relative "support/origin"
+require_relative "support/server"
 require_relative "test_helper"
 
 # bin/move-releases, run as a program in a copy of the repository's code
-# beside a line of patches, with an index and a repository of tags made
-# here in place of Ruby's.
+# beside a line of patches, with a list of releases, a server of tarballs,
+# and a repository of tags made here in place of Ruby's.
 class MoveReleasesTest < Minitest::Test
   PREVIEW2 = "ab" * 32
   RELEASE = "cd" * 32
 
   def setup
     @dir = Dir.mktmpdir
+    @server = Server.new({ "/ruby-4.1.0.tar.gz" => "a tarball", "/ruby-4.1.1.tar.gz" => "a tarball" })
     @root = File.join(@dir, "patches")
     FileUtils.mkdir_p(File.join(@root, "bin"))
     FileUtils.cp(File.join(Patch::ROOT, "bin", "move-releases"), File.join(@root, "bin"))
@@ -28,6 +30,7 @@ class MoveReleasesTest < Minitest::Test
   end
 
   def teardown
+    @server.stop
     FileUtils.rm_rf(@dir)
   end
 
@@ -54,11 +57,19 @@ class MoveReleasesTest < Minitest::Test
     assert_includes error, "bin/move-releases: #{@origin} has no tag v4.1.1"
   end
 
-  private def move(releases)
-    index = File.join(@dir, "index.txt")
-    File.write(index, "name\turl\tsha1\tsha256\tsha512\n" + releases.map { |version, sha256| "ruby-#{version}\t#{url(version)}\t#{'1' * 40}\t#{sha256}\t#{'2' * 128}\n" }.join)
-    Open3.capture3(RbConfig.ruby, File.join(@root, "bin", "move-releases"), "--index", index, "--tags-from", @origin)
+  def test_says_a_release_is_on_its_way_and_succeeds
+    out, error, status = move("4.1.0-preview2" => PREVIEW2, "4.1.2" => RELEASE)
+
+    assert status.success?, error
+    assert_empty out
+    assert_includes error, "Ruby 4.1.2 is on its way: Ruby lists it, and its tarball can't be downloaded yet"
   end
 
-  private def url(version) = "https://cache.ruby-lang.org/pub/ruby/#{version[/\A\d+\.\d+/]}/ruby-#{version}.tar.gz"
+  private def move(releases)
+    list = File.join(@dir, "releases.yml")
+    File.write(list, YAML.dump(releases.map { |version, sha256| { "version" => version, "url" => { "gz" => url(version) }, "sha256" => { "gz" => sha256 } } }))
+    Open3.capture3(RbConfig.ruby, File.join(@root, "bin", "move-releases"), "--releases", list, "--tags-from", @origin)
+  end
+
+  private def url(version) = @server.url("/ruby-#{version}.tar.gz")
 end

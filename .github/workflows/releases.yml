@@ -1,13 +1,14 @@
 # Each day, moves each line's source.yml to Ruby's newest release of the
-# line, previews and rcs included, when it is newer than the pin, with
-# bin/move-releases. When every series applies to that release (bin/check,
-# which downloads the tarball and checks it against the SHA-256 the pin
-# holds, which cache.ruby-lang.org's index gave, before anything reads
-# it), the job commits the move to trunk and starts CI on that commit.
-# When a series doesn't apply, or the tarball isn't the one the index
-# described, the run fails and moves nothing, so the pin stays at the
-# release it holds until a commit mends the series or the index, and the
-# next run tries again. It runs before outfit-rb/build-tools' pin watch,
+# line whose tarball can be downloaded, previews and rcs included, when it
+# is newer than the pin, with bin/move-releases. When every series applies
+# to that release (bin/check, which downloads the tarball and checks it
+# against the SHA-256 the pin holds, which the list Ruby's website is made
+# from has for it, before anything reads it), the job commits the move to
+# trunk and starts CI on that commit. When a series doesn't apply, or the
+# tarball isn't the one the list describes, the run fails and moves
+# nothing, so the pin stays at the release it holds until a commit mends
+# the series or Ruby's maintainers mend the list, and the next run tries
+# again. It runs before outfit-rb/build-tools' pin watch,
 # at 06:37, so that the builds of a caller's move to a release apply
 # series proven against it. A push made with a run's token starts no
 # workflow, so the job starts CI itself, with workflow_dispatch, which

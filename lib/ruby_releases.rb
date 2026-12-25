@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "date"
+require "yaml"
+
 class RubyReleases
   class Error < StandardError; end
 
@@ -12,13 +15,21 @@ class RubyReleases
     def line = version[/\A\d+\.\d+/]
   end
 
-  def self.parse(index)
-    new(index.each_line.drop(1).filter_map { |row| release(*row.chomp.split("\t")) })
+  # The archive a line pins, a .tar.gz, by its key in the list.
+  ARCHIVE = "gz"
+  private_constant :ARCHIVE
+
+  def self.parse(list)
+    entries = YAML.safe_load(list, permitted_classes: [Date])
+    raise Error, "the list of Ruby's releases can't be read: it is no list" unless entries.is_a?(Array)
+
+    new(entries.select { |entry| VERSION.match?(entry["version"]) }.map { |entry| release(entry) })
+  rescue Psych::Exception => e
+    raise Error, "the list of Ruby's releases can't be read: #{e.message}"
   end
 
-  def self.release(name, url, _sha1, sha256, *)
-    version = name.delete_prefix("ruby-")
-    Release.new(version:, url:, sha256:) if name.start_with?("ruby-") && VERSION.match?(version) && url.end_with?(".tar.gz")
+  def self.release(entry)
+    Release.new(version: entry["version"], url: entry.dig("url", ARCHIVE), sha256: entry.dig("sha256", ARCHIVE))
   end
   private_class_method :release
 
@@ -31,7 +42,9 @@ class RubyReleases
     @releases = releases
   end
 
-  def newest(line)
-    @releases.select { |release| release.line == line }.max_by { |release| self.class.order(release.version) }
+  def newer(line, version)
+    pinned = self.class.order(version)
+    ordered = @releases.select { |release| release.line == line }.sort_by { |release| self.class.order(release.version) }
+    ordered.select { |release| (self.class.order(release.version) <=> pinned).positive? }.reverse
   end
 end

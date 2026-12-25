@@ -15,12 +15,19 @@ module Download
   # at +path+. Returns +path+.
   def self.pinned: (String url, String sha256, String path) -> String
 
-  # Downloads the file +url+ serves into +path+, following at most
-  # +redirects+ redirects. Says on standard error which URL it downloads,
-  # and gives up on a server that takes more than 30 seconds to connect
-  # or 120 seconds to send more.
+  # Downloads the file +url+ serves into +path+, following at most 5
+  # redirects. Says on standard error which URL it downloads, and gives up
+  # on a server that takes more than 30 seconds to connect or 120 seconds
+  # to send more.
   #
   # Raises Error when the server answers with anything but success or a
   # redirect, or redirects too often. Returns +path+.
-  def self.file: (String url, String path, ?redirects: Integer) -> String
+  def self.file: (String url, String path) -> String
+
+  # Whether +url+ serves a file, from its answer to a HEAD request; false
+  # when it answers 404. Follows redirects, says on standard error what it
+  # asks, and gives up, as file does.
+  #
+  # Raises Error when the server's answer doesn't say, such as a 503.
+  def self.served?: (String url) -> bool
 end

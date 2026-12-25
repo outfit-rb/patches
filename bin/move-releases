@@ -6,29 +6,32 @@
 #
 #   mise x -- ruby bin/move-releases
 #
-# It reads the releases from https://cache.ruby-lang.org/pub/ruby/index.txt
+# It reads the releases from the list that Ruby's website is made from,
+# https://github.com/ruby/www.ruby-lang.org/blob/master/_data/releases.yml,
 # and the commit of each release from its tag in ruby/ruby, and prints a
-# line for each move, "4.1: 4.1.0-preview2 -> 4.1.0". It reads no
-# tarball: bin/check does, after checking it against the SHA-256 that the
-# index gives and the pin now holds. --index FILE takes the index from a
-# file in place of the download, and --tags-from REPOSITORY takes the
-# tags from another repository than Ruby's.
+# line for each move, "4.1: 4.1.0-preview2 -> 4.1.0". A release that is
+# listed before its tarball can be downloaded is on its way, which it says
+# on standard error, and moves nothing. It reads no tarball: bin/check
+# does, after checking it against the SHA-256 that the list has for it and
+# the pin now holds. --releases FILE takes the list from a file in place
+# of the download, and --tags-from REPOSITORY takes the tags from another
+# repository than Ruby's.
 require "optparse"
 require "tmpdir"
 require_relative "../lib/download"
 require_relative "../lib/release_watch"
 
-INDEX = "https://cache.ruby-lang.org/pub/ruby/index.txt"
+RELEASES = "https://raw.githubusercontent.com/ruby/www.ruby-lang.org/master/_data/releases.yml"
 
-index = nil
+list = nil
 repository = RubyTag::REPOSITORY
 OptionParser.new do |options|
-  options.on("--index FILE", "the index of Ruby's releases, already downloaded") { |path| index = File.expand_path(path) }
+  options.on("--releases FILE", "the list of Ruby's releases, already downloaded") { |path| list = File.expand_path(path) }
   options.on("--tags-from REPOSITORY", "where Ruby's tags are read from") { |location| repository = location }
 end.parse!
 
 begin
-  text = index ? File.read(index) : Dir.mktmpdir("releases") { |folder| File.read(Download.file(INDEX, File.join(folder, "index.txt"))) }
+  text = list ? File.read(list) : Dir.mktmpdir("releases") { |folder| File.read(Download.file(RELEASES, File.join(folder, "releases.yml"))) }
   ReleaseWatch.move(File.expand_path("..", __dir__), RubyReleases.parse(text), repository:).each do |line, from, to|
     puts "#{line}: #{from} -> #{to}"
   end

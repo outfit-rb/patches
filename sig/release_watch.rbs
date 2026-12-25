@@ -3,15 +3,18 @@
 module ReleaseWatch
   # Moves the <tt>source.yml</tt> of each line of Ruby's patches in
   # +root+, each folder such as <tt>4.1</tt> that has one, to the newest
-  # release of its line in +releases+ when that release is newer than the
-  # one it pins, previews and rcs included, at the commit that
-  # +repository+ tags the release at. The pins of OpenSSL's lines aren't
-  # Ruby's and stay as they are. The tarball isn't read here: its
-  # SHA-256 is the index's, and <tt>bin/check</tt> checks the download
-  # against it before anything reads it.
+  # release of its line in +releases+ whose tarball can be downloaded, when
+  # that release is newer than the one it pins, previews and rcs included,
+  # at the commit that +repository+ tags the release at. Says on standard
+  # error that a newer release is on its way when its tarball can't be
+  # downloaded yet. The pins of OpenSSL's lines aren't Ruby's and stay as
+  # they are. The tarball isn't read here: its SHA-256 is the list's, and
+  # <tt>bin/check</tt> checks the download against it before anything reads
+  # it.
   #
   # Returns each move as the line, the version it pinned, and the version
-  # it pins now. Raises RubyTag::Error or SourcePin::Error and moves no
-  # later line when a line can't move.
+  # it pins now. Raises Download::Error, RubyReleases::Error,
+  # RubyTag::Error, or SourcePin::Error and moves no later line when a line
+  # can't move.
   def self.move: (String root, RubyReleases releases, ?repository: String) -> Array[[String, String, String]]
 end

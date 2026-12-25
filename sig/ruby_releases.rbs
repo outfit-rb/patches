@@ -1,11 +1,12 @@
-# The releases of Ruby that cache.ruby-lang.org lists in its
-# <tt>index.txt</tt>, each with the SHA-256 the index gives its tarball.
-# Previews and rcs are releases here: a line's newest release is its
-# release when Ruby has published one, else its newest rc, else its
-# newest preview.
+# The releases of Ruby in the list that its website is made from,
+# <tt>_data/releases.yml</tt> of ruby/www.ruby-lang.org, each with the URL
+# and SHA-256 of its tarball. Previews and rcs are releases here: a line's
+# release is newer than its rcs, and an rc newer than its previews. Ruby's
+# maintainers can list a release before its tarball can be downloaded.
 class RubyReleases
   # Raised for a version that isn't one of Ruby's releases, such as
-  # <tt>4.1</tt> or <tt>3.4.1-p5</tt>.
+  # <tt>4.1</tt> or <tt>3.4.1-p5</tt>, for a text that isn't a list of
+  # releases, and for a move to a release that is listed without a SHA-256.
   class Error < StandardError
   end
 
@@ -14,21 +15,24 @@ class RubyReleases
   VERSION: Regexp
 
   # A release's tarball: its +version+, such as <tt>4.1.0-preview2</tt>,
-  # the +url+ of its <tt>.tar.gz</tt>, and the +sha256+ the index gives it.
+  # and the +url+ and +sha256+ of its <tt>.tar.gz</tt>, each nil when the
+  # list has none, as it has no SHA-256 for a release before 2.4.2.
   class Release
     attr_reader version: String
-    attr_reader url: String
-    attr_reader sha256: String
+    attr_reader url: String?
+    attr_reader sha256: String?
 
     # The line of Ruby the release is of, such as <tt>4.1</tt>.
     def line: () -> String
   end
 
-  # The releases in +index+, the text of <tt>index.txt</tt>: a header row,
-  # then a row of tab-separated name, URL, SHA-1, SHA-256, and SHA-512 for
-  # each file. Takes the <tt>.tar.gz</tt> of each release, and skips the
-  # other archives, snapshots, and versions that aren't releases of a line.
-  def self.parse: (String index) -> RubyReleases
+  # The releases in +list+, the text of <tt>releases.yml</tt>: an array in
+  # YAML with each release's version and the URL and SHA-256 of each of its
+  # archives. Skips versions that aren't releases of a line, such as the
+  # patch levels up to Ruby 2.0.
+  #
+  # Raises Error when +list+ isn't an array in YAML.
+  def self.parse: (String list) -> RubyReleases
 
   # A value for +version+ that sorts as Ruby orders releases: a preview
   # before an rc of the same version, and an rc before the release; a
@@ -39,7 +43,9 @@ class RubyReleases
 
   def initialize: (Array[Release] releases) -> void
 
-  # The newest release of +line+, such as <tt>"4.1"</tt>, or nil when
-  # Ruby has published none.
-  def newest: (String line) -> Release?
+  # The releases of +line+, such as <tt>"4.1"</tt>, that are newer than
+  # +version+, the newest first; none when the line has no newer one.
+  #
+  # Raises Error when +version+ isn't a release of Ruby.
+  def newer: (String line, String version) -> Array[Release]
 end
