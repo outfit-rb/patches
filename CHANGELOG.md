@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `Series.load`, in `lib/series.rb`, gives iOS's series for the platform `visionos`, in every line. To build Ruby or OpenSSL for visionOS without it, apply the patches listed under `ios` in `series.yml`.
 - `4.1/configure-windows-yjit.patch`, in both of Windows' series. `configure --enable-yjit` builds YJIT into a MinGW Ruby on x64 and ARM64, where `configure` refused it. It needs `rustc` for `x86_64-pc-windows-gnu` or `aarch64-pc-windows-gnullvm`, on `PATH` after the C compiler. Without `--enable-yjit`, a MinGW Ruby has no YJIT, as before. Ruby's maintainers support YJIT on Windows only in builds made with Microsoft's compiler.
 - `4.1/process-spawn-without-system.patch`, in iOS's series. In a Ruby built without a working `fork` and without `system()`, as iOS's is, starting a program fails as an app on an iPhone fails to start one: `Process.spawn` raises `Errno::EPERM`, `Kernel#system` returns `nil` with `$?` at exit status 127, and the C library's `system()`, which iOS marks unavailable, isn't called. Every other Ruby starts programs as before.
 - `4.1/file-apple-cfstring-without-fork.patch`, in iOS's series. Ruby's `file.c` compiles on an Apple system where `fork` doesn't work: it defines the helper that normalizes paths whether or not fork works.

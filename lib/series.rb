@@ -15,11 +15,18 @@ class Series
   LINE_ENDINGS = ["core.autocrlf=input", "core.attributesFile=#{File::NULL}"].flat_map { |setting| ["-c", setting] }.freeze
   private_constant :LINE_ENDINGS
 
+  # The platform whose series another takes, in every line. visionOS's SDK
+  # lacks and forbids what iOS's does, so Ruby and OpenSSL compile for it
+  # with iOS's patches as they are.
+  SHARED = {"visionos" => "ios"}.freeze
+  private_constant :SHARED
+
   attr_reader :patches
 
   def self.load(line, platform)
-    names = YAML.safe_load_file(File.join(line, "series.yml")).fetch(platform) do
-      raise Failure, "#{File.basename(line)} has no series for #{platform}"
+    owner = SHARED.fetch(platform, platform)
+    names = YAML.safe_load_file(File.join(line, "series.yml")).fetch(owner) do
+      raise Failure, "#{File.basename(line)} has no series for #{owner}#{", which #{platform} takes" unless owner == platform}"
     end
     new(names.map { |name| File.expand_path("#{name}.patch", line) })
   end

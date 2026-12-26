@@ -16,8 +16,9 @@ class Series
 
   # The series of +platform+ in the line folder +line+, such as
   # <tt>"patches/4.1"</tt> or <tt>"patches/openssl/3.5"</tt>, as its
-  # <tt>series.yml</tt> lists it. A relative +line+ is taken from the
-  # current working directory.
+  # <tt>series.yml</tt> lists it. For <tt>"visionos"</tt>, which has no
+  # list there, it is the series of <tt>"ios"</tt>. A relative +line+ is
+  # taken from the current working directory.
   #
   # Raises Failure when <tt>series.yml</tt> has no list for +platform+,
   # and raises as <tt>YAML.safe_load_file</tt> does when that file is

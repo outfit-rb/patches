@@ -41,6 +41,19 @@ class SeriesTest < Minitest::Test
     assert_equal "9.9 has no series for watch", error.message
   end
 
+  # Two lists of the same patches could part without anyone deciding it.
+  def test_visionos_takes_the_series_of_ios
+    File.write(File.join(@line, "series.yml"), "ios:\n  - first\n")
+
+    assert_equal Series.load(@line, "ios").patches, Series.load(@line, "visionos").patches
+  end
+
+  def test_a_line_with_no_series_for_ios_has_none_for_visionos
+    error = assert_raises(Series::Failure) { Series.load(@line, "visionos") }
+
+    assert_equal "9.9 has no series for ios, which visionos takes", error.message
+  end
+
   def test_copies_only_the_files_its_patches_change
     File.write(File.join(@source, "unrelated.c"), "left alone\n")
     FileUtils.mkdir_p(File.join(@source, "ext"))
