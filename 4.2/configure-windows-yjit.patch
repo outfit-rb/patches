@@ -1,0 +1,85 @@
+Subject: Build YJIT into a MinGW Ruby with --enable-yjit
+
+YJIT compiles and runs on Windows, but Ruby's configure refuses it for
+MinGW, and its make can't link it there. The patch has configure take
+--enable-yjit, and link the Windows libraries that Rust's standard
+library needs, the ones Ruby's build with Microsoft's compiler links.
+make links Rust's archive as it is, since LLD can't link COFF objects
+into one, as make does for ELF and Mach-O. It links it after Ruby's own
+objects: Rust's compiler_builtins defines lgamma_r, as
+missing/lgamma_r.c does, and a linker that meets the archive first takes
+Rust's, then stops at Ruby's. YJIT needs 64-bit lengths, so a MinGW Ruby
+needs configure-windows-len-64-bits too. It needs rustc for
+x86_64-pc-windows-gnu, or for aarch64-pc-windows-gnullvm on ARM64, on
+PATH after the C compiler, since Rust for x86_64-pc-windows-gnu brings
+DLLs of GCC's own names. Ruby's maintainers support YJIT on Windows only
+in builds made with Microsoft's compiler.
+
+Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
+Sources:
+- Ruby's configure.ac, lines 3979 to 3988 and 4105 to 4112, at 4.1.0-preview2
+- Ruby's common.mk, COMMONOBJS, and defs/jit.mk, at 4.1.0-preview2
+- Ruby's win32/Makefile.sub, JIT_LIBS, line 363 at 4.1.0-preview2, the libraries, and where that build links them
+- Ruby's Feature #18439, https://bugs.ruby-lang.org/issues/18439
+- Ruby's open pull request 19379, https://github.com/ruby/ruby/pull/19379, which builds YJIT into a MinGW Ruby in another way
+---
+--- a/common.mk
++++ b/common.mk
+@@ -222,12 +222,12 @@
+ 		$(YJIT_OBJ) \
+ 		$(ZJIT_OBJ) \
+ 		$(JIT_OBJ) \
+-		$(RUST_LIBOBJ) \
+ 		$(COROUTINE_OBJ) \
+ 		$(DTRACE_OBJ) \
+ 		$(BUILTIN_ENCOBJS) \
+ 		$(BUILTIN_TRANSOBJS) \
+-		$(MISSING)
++		$(MISSING) \
++		$(RUST_LIBOBJ)
+ 
+ $(PRISM_OBJS): $(PRISM_BUILD_DIR)/.time $(PRISM_BUILD_DIR)/util/.time
+ 
+--- a/configure
++++ b/configure
+@@ -34410,15 +34410,7 @@
+ JIT_CARGO_SUPPORT=no
+ case "${YJIT_SUPPORT}" in #(
+   yes|dev|stats|dev_nodebug) :
+-
+-    case "$target_os" in #(
+-  mingw*) :
+ 
+-        as_fn_error $? "YJIT is not supported on mingw. Use win32\configure.bat --enable-yjit on mswin instead" "$LINENO" 5
+-     ;; #(
+-  *) :
+-     ;;
+-esac
+     if test x"$RUSTC" = "xno"
+ then :
+   as_fn_error $? "rustc is required. Installation instructions available at https://www.rust-lang.org/tools/install" "$LINENO" 5
+@@ -34717,6 +34709,11 @@
+ 
+         # Link libc++abi (which requires libpthread) for _Unwind_* functions needed by rust stdlib
+         LDFLAGS="$LDFLAGS -lpthread -lc++abi"
++     ;; #(
++  mingw*) :
++
++        # What Rust's standard library needs, as win32/Makefile.sub's JIT_LIBS
++        LIBS="$LIBS -lntdll -luserenv -ldbghelp -lsynchronization"
+      ;; #(
+   *) :
+      ;;
+--- a/defs/jit.mk
++++ b/defs/jit.mk
+@@ -69,6 +69,10 @@
+ 	$(ECHO) 'partial linking $(RUST_LIB) into $@'
+ ifneq ($(findstring darwin,$(target_os)),)
+ 	$(Q) $(CC) -nodefaultlibs -r -o $@ -exported_symbols_list $(RUST_LIB_SYMBOLS) $(RUST_LIB)
++else ifneq ($(findstring mingw,$(target_os)),)
++# LLD can't link COFF objects into one, and both it and GNU ld take an
++# archive in an object's place.
++	$(Q) $(CP) $(RUST_LIB) $@
+ else
+ 	$(Q) $(LD) -r -o $@ --whole-archive $(RUST_LIB)
+ 	-$(Q) $(OBJCOPY) --wildcard --keep-global-symbol='$(SYMBOL_PREFIX)rb_*' $(@)

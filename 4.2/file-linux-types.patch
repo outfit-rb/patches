@@ -1,0 +1,28 @@
+Subject: Include the Linux kernel's integer types where musl's sys/stat.h leaves them out
+
+Where Ruby's file.c records a file's device, inode, and mount for the
+recursive removal of a directory tree, it declares struct rb_file_id with
+the kernel's types __u32 and __u64. Ruby's sources include no header that
+defines them: they come from linux/types.h, which musl's sys/stat.h
+doesn't include. It declares struct statx itself, so compiling file.c on
+musl stops with "unknown type name '__u32'". The patch includes
+linux/types.h after sys/stat.h, so the build needs the Linux kernel's
+headers, Alpine's linux-headers package. It leaves Ruby's code alone and
+applies to Ruby's source with or without that struct.
+
+Platforms: x86_64-linux-musl, aarch64-linux-musl
+Sources:
+- Ruby's file.c, struct rb_file_id, lines 4455 to 4459, and the includes of sys/types.h and sys/stat.h, lines 76 and 77, at 070e098176
+- musl's include/sys/stat.h, lines 7 to 30 and 140 to 178, at 1.2.6-r3 of Alpine 3.24's musl-dev
+- the Linux kernel's include/uapi/linux/types.h, at 7.0.0-r1 of Alpine 3.24's linux-headers
+---
+--- a/file.c
++++ b/file.c
+@@ -75,6 +75,7 @@ int flock(int, int);
+ 
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#include <linux/types.h>
+ 
+ #ifdef HAVE_SYS_MKDEV_H
+ # include <sys/mkdev.h>

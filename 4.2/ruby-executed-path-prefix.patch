@@ -1,0 +1,345 @@
+Subject: Let a load-relative ruby on Linux take its prefix from the path it was started by
+
+Built with --enable-load-relative, Ruby takes its prefix from the path of
+the file that contains libruby, which it reads with dladdr, or from
+/proc/self/exe on Linux when the program contains libruby itself. Where the
+program and libruby sit apart from Ruby's library, that prefix contains none
+of it. On Android the package installer puts an app's native libraries,
+the ruby program and libruby among them, in a folder of their own, apart
+from the app's files, and an app runs the program through a link beside
+the ruby's lib/ruby, such as ROOT/bin/ruby.
+
+With the patch, on Linux, when the prefix that libruby's path gives contains
+none of the folders of Ruby's initial load path (ruby_initial_load_paths),
+Ruby takes its prefix from the first path the program was started by
+whose prefix contains one. It tries AT_EXECFN, the path given to execve,
+which a shell's search of PATH has made whole where argv[0] is only the
+name searched for, and then argv[0], which for a #! script is the path of
+its interpreter, where AT_EXECFN is the script's. A path counts only
+while it leads to the running program, as /proc/self/exe does. Ruby tries
+it with its folder's real path, so that ./ruby run inside ROOT/bin is
+ROOT/bin/ruby, and then each link it leads through, one at a time, so
+that a link to ROOT/bin/ruby in another folder leads on to it. Ruby takes
+the prefix of each path as it takes libruby's, so Ruby run as
+ROOT/bin/ruby takes ROOT. A relative path leads from the folder the
+program started in, which ruby_sysinit keeps before -C or -x changes the
+current folder.
+
+Where Ruby's library is under the prefix that libruby's path gives,
+Ruby takes that prefix, as before. A program that names libruby's path with
+ruby_embed_libruby_path (ruby-embed-libruby-path.patch) keeps it, since
+Ruby returns that path before it asks dladdr. Whoever starts a program
+chooses its AT_EXECFN and argv[0], so in a process that runs with
+AT_SECURE, such as a set-user-ID one, Ruby takes neither. The rule that takes a prefix
+from a path moves, unchanged, from ruby_init_loadpath into
+runtime_prefix_path, so that ruby_init_loadpath and the fallback both
+use it.
+
+Platforms: x86_64-linux, aarch64-linux, x86_64-linux-musl, aarch64-linux-musl, android
+Sources:
+- Ruby's ruby.c, runtime_libruby_path and ruby_init_loadpath, lines 592 to 775 at 4.1.0-preview2
+- Ruby's ruby.c, ruby_sysinit, lines 3316 to 3327 at 4.1.0-preview2
+- Ruby's loadpath.c, ruby_initial_load_paths, lines 62 to 91 at 4.1.0-preview2
+- The Linux man-pages project's getauxval(3), AT_EXECFN and AT_SECURE
+- The Linux man-pages project's execve(2), Interpreter scripts
+- The Linux man-pages project's path_resolution(7), on the 40 links Linux follows to resolve a path
+---
+--- a/ruby.c
++++ b/ruby.c
+@@ -26,6 +26,13 @@
+ # include <dlfcn.h>
+ #endif
+ 
++#if defined(LOAD_RELATIVE) && defined(HAVE_DLADDR) && defined(__linux__) && defined(HAVE_GETAUXVAL) && defined(HAVE_SYS_AUXV_H)
++# include <sys/auxv.h>
++# if defined(AT_EXECFN) && defined(AT_SECURE)
++#  define USE_EXECUTED_PATH 1
++# endif
++#endif
++
+ #ifdef HAVE_UNISTD_H
+ # include <unistd.h>
+ #endif
+@@ -575,6 +582,191 @@ translit_char_bin(char *p, int from, int to)
+ # define IF_UTF8_PATH(t, f) f
+ #endif
+ 
++#if defined(LOAD_RELATIVE)
++#if !defined ENABLE_MULTIARCH
++# define RUBY_ARCH_PATH ""
++#elif defined RUBY_ARCH
++# define RUBY_ARCH_PATH "/"RUBY_ARCH
++#else
++# define RUBY_ARCH_PATH "/"RUBY_PLATFORM
++#endif
++
++/*
++ * Truncates sopath, the path of libruby or of a program, to the prefix
++ * Ruby takes from it, and returns it, with the folder of Ruby's
++ * architecture-specific library in *archlibdirp when the path is in a bin
++ * or library folder, or else 0.
++ */
++static VALUE
++runtime_prefix_path(VALUE sopath, VALUE *archlibdirp)
++{
++    VALUE archlibdir = 0;
++    char *libpath = RSTRING_PTR(sopath);
++    size_t baselen;
++    const char *p;
++
++    p = strrchr(libpath, '/');
++    if (p) {
++        static const char libdir[] = "/"
++#ifdef LIBDIR_BASENAME
++            LIBDIR_BASENAME
++#else
++            "lib"
++#endif
++            RUBY_ARCH_PATH;
++        const ptrdiff_t libdir_len = (ptrdiff_t)sizeof(libdir)
++            - rb_strlen_lit(RUBY_ARCH_PATH) - 1;
++        static const char bindir[] = "/bin";
++        const ptrdiff_t bindir_len = (ptrdiff_t)sizeof(bindir) - 1;
++
++        const char *p2 = NULL;
++
++#ifdef ENABLE_MULTIARCH
++      multiarch:
++#endif
++        if (p - libpath >= bindir_len && !STRNCASECMP(p - bindir_len, bindir, bindir_len)) {
++            p -= bindir_len;
++            archlibdir = rb_str_subseq(sopath, 0, p - libpath);
++            rb_str_cat_cstr(archlibdir, libdir);
++            OBJ_FREEZE(archlibdir);
++        }
++        else if (p - libpath >= libdir_len && !strncmp(p - libdir_len, libdir, libdir_len)) {
++            archlibdir = rb_str_subseq(sopath, 0, (p2 ? p2 : p) - libpath);
++            OBJ_FREEZE(archlibdir);
++            p -= libdir_len;
++        }
++#ifdef ENABLE_MULTIARCH
++        else if (p2) {
++            p = p2;
++        }
++        else {
++            p2 = p;
++            p = rb_enc_path_last_separator(libpath, p, rb_ascii8bit_encoding());
++            if (p) goto multiarch;
++            p = p2;
++        }
++#endif
++        baselen = p - libpath;
++    }
++    else {
++        baselen = 0;
++    }
++    rb_str_resize(sopath, baselen);
++    *archlibdirp = archlibdir;
++    return sopath;
++}
++#endif
++
++#ifdef USE_EXECUTED_PATH
++/*
++ * Ruby in a program whose libruby sits apart from Ruby's library takes
++ * its prefix from a path the program was started by. An Android app's
++ * ruby program and libruby sit in the app's folder of native libraries,
++ * and the app runs the program through a link beside its lib/ruby.
++ *
++ * The folder a relative path the program was started by leads from,
++ * kept before an option such as -C changes the current folder.
++ */
++static char start_folder[MAXPATHLEN];
++
++static void
++remember_start_folder(void)
++{
++    const char *executed = (const char *)getauxval(AT_EXECFN);
++
++    if (!getauxval(AT_SECURE) && executed && *executed != '/' && getcwd(start_folder, sizeof(start_folder) - 1)) {
++        strcat(start_folder, "/");
++    }
++}
++
++/* Writes path to joined, leading from the folder of base when relative. */
++static int
++join_path(char *joined, const char *base, const char *path)
++{
++    const char *end = *path == '/' ? NULL : strrchr(base, '/');
++    int length = end ? (int)(end - base) + 1 : 0;
++
++    return snprintf(joined, MAXPATHLEN, "%.*s%s%s", length, base, *path == '/' || length ? "" : "./", path) < MAXPATHLEN;
++}
++
++/*
++ * Writes to real the path, which has a slash, with the real path of its
++ * folder, so that ./ruby, or ruby in a linked folder, has the prefix of
++ * the folder it is in, while the path's last part, a link or not, stays
++ * as it is.
++ */
++static int
++real_folder_path(char *real, const char *path)
++{
++    char folder[MAXPATHLEN], resolved[MAXPATHLEN];
++    const char *name = strrchr(path, '/');
++
++    snprintf(folder, sizeof(folder), "%.*s", name == path ? 1 : (int)(name - path), path);
++    return realpath(folder, resolved) && snprintf(real, MAXPATHLEN, "%s%s", strcmp(resolved, "/") ? resolved : "", name) < MAXPATHLEN;
++}
++
++/* Whether the prefix Ruby takes from path contains any of Ruby's library folders. */
++static int
++library_under_prefix_of(const char *path)
++{
++    VALUE archlibdir, prefix = runtime_prefix_path(rb_str_new_cstr(path), &archlibdir);
++    const char *paths;
++    char folder[MAXPATHLEN];
++    struct stat st;
++    int found = 0;
++
++    for (paths = ruby_initial_load_paths; *paths && !found; paths += strlen(paths) + 1) {
++        found = snprintf(folder, sizeof(folder), "%s%s", RSTRING_PTR(prefix), paths) < (int)sizeof(folder) &&
++            stat(folder, &st) == 0 && S_ISDIR(st.st_mode);
++    }
++    rb_str_resize(prefix, 0);
++    return found;
++}
++
++/*
++ * libruby, or when the prefix Ruby takes from it contains none of Ruby's
++ * library, the first path the program was started by whose prefix
++ * contains some: AT_EXECFN, the path the program was executed by, made
++ * whole by a search of PATH, and then argv[0], which for a #! script is
++ * the path of its interpreter where AT_EXECFN is the script's. Each counts
++ * only while it leads to the running program, as /proc/self/exe does, and
++ * is tried with its folder's real path, then through each link it leads
++ * through, one at a time, so that a link in another folder leads on to
++ * bin/ruby beside the library. Whoever starts a program chooses both
++ * paths, so in a process that runs with AT_SECURE, such as a set-user-ID
++ * one, Ruby takes neither.
++ */
++static VALUE
++executed_path_for_prefix(VALUE libruby)
++{
++    const char *starts[2];
++    char path[MAXPATHLEN], real[MAXPATHLEN], target[MAXPATHLEN];
++    struct stat program, step;
++    ssize_t length;
++    int start, links;
++
++    if (getauxval(AT_SECURE) || library_under_prefix_of(RSTRING_PTR(libruby)) || stat("/proc/self/exe", &program) != 0) {
++        return libruby;
++    }
++    starts[0] = (const char *)getauxval(AT_EXECFN);
++    starts[1] = origarg.argc > 0 && origarg.argv ? origarg.argv[0] : NULL;
++    for (start = 0; start < 2; start++) {
++        if (!starts[start] || !join_path(path, start_folder, starts[start])) continue;
++        /* Linux follows at most 40 links to resolve a path. */
++        for (links = 0; links <= 40; links++) {
++            if (stat(path, &step) != 0 || step.st_dev != program.st_dev || step.st_ino != program.st_ino) break;
++            if (!real_folder_path(real, path)) break;
++            if (library_under_prefix_of(real)) return rb_str_new_cstr(real);
++            length = readlink(path, target, sizeof(target));
++            if (length < 0 || length == (ssize_t)sizeof(target)) break;
++            target[length] = '\0';
++            if (!join_path(path, real, target)) break;
++        }
++    }
++    return libruby;
++}
++#endif
++
+ #if UTF8_PATH
+ static VALUE
+ str_conv_enc(VALUE str, rb_encoding *from, rb_encoding *to)
+@@ -656,6 +848,9 @@ runtime_libruby_path(void)
+         path = rb_realpath_internal(Qnil, fname, 1);
+     }
+     rb_str_resize(fname, 0);
++#ifdef USE_EXECUTED_PATH
++    path = executed_path_for_prefix(path);
++#endif
+     return path;
+ #else
+ # error relative load path is not supported on this platform.
+@@ -675,68 +870,12 @@ ruby_init_loadpath(void)
+     const char *paths = ruby_initial_load_paths;
+ 
+ #if defined LOAD_RELATIVE
+-#if !defined ENABLE_MULTIARCH
+-# define RUBY_ARCH_PATH ""
+-#elif defined RUBY_ARCH
+-# define RUBY_ARCH_PATH "/"RUBY_ARCH
+-#else
+-# define RUBY_ARCH_PATH "/"RUBY_PLATFORM
+-#endif
+     char *libpath;
+     VALUE sopath;
+     size_t baselen;
+-    const char *p;
+-
+-    sopath = runtime_libruby_path();
+-    libpath = RSTRING_PTR(sopath);
+-
+-    p = strrchr(libpath, '/');
+-    if (p) {
+-        static const char libdir[] = "/"
+-#ifdef LIBDIR_BASENAME
+-            LIBDIR_BASENAME
+-#else
+-            "lib"
+-#endif
+-            RUBY_ARCH_PATH;
+-        const ptrdiff_t libdir_len = (ptrdiff_t)sizeof(libdir)
+-            - rb_strlen_lit(RUBY_ARCH_PATH) - 1;
+-        static const char bindir[] = "/bin";
+-        const ptrdiff_t bindir_len = (ptrdiff_t)sizeof(bindir) - 1;
+-
+-        const char *p2 = NULL;
+ 
+-#ifdef ENABLE_MULTIARCH
+-      multiarch:
+-#endif
+-        if (p - libpath >= bindir_len && !STRNCASECMP(p - bindir_len, bindir, bindir_len)) {
+-            p -= bindir_len;
+-            archlibdir = rb_str_subseq(sopath, 0, p - libpath);
+-            rb_str_cat_cstr(archlibdir, libdir);
+-            OBJ_FREEZE(archlibdir);
+-        }
+-        else if (p - libpath >= libdir_len && !strncmp(p - libdir_len, libdir, libdir_len)) {
+-            archlibdir = rb_str_subseq(sopath, 0, (p2 ? p2 : p) - libpath);
+-            OBJ_FREEZE(archlibdir);
+-            p -= libdir_len;
+-        }
+-#ifdef ENABLE_MULTIARCH
+-        else if (p2) {
+-            p = p2;
+-        }
+-        else {
+-            p2 = p;
+-            p = rb_enc_path_last_separator(libpath, p, rb_ascii8bit_encoding());
+-            if (p) goto multiarch;
+-            p = p2;
+-        }
+-#endif
+-        baselen = p - libpath;
+-    }
+-    else {
+-        baselen = 0;
+-    }
+-    rb_str_resize(sopath, baselen);
++    sopath = runtime_prefix_path(runtime_libruby_path(), &archlibdir);
++    baselen = RSTRING_LEN(sopath);
+     libpath = RSTRING_PTR(sopath);
+ #define PREFIX_PATH() sopath
+ #define BASEPATH() rb_str_buf_cat(rb_str_buf_new(baselen+len), libpath, baselen)
+@@ -3318,6 +3457,9 @@ ruby_sysinit(int *argc, char ***argv)
+ {
+ #if defined(_WIN32)
+     rb_w32_sysinit(argc, argv);
++#endif
++#ifdef USE_EXECUTED_PATH
++    remember_start_folder();
+ #endif
+     if (*argc >= 0 && *argv) {
+         origarg.argc = *argc;

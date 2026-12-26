@@ -1,0 +1,33 @@
+Subject: Define file.c's CFString helper where fork doesn't work
+
+On Apple systems, file.c's rb_str_append_normalized_ospath builds each
+normalized path with mutable_CFString_new, which the file defines inside
+the #ifdef HAVE_WORKING_FORK block that holds
+rb_CFString_class_initialize_before_fork, the function that readies
+Objective-C classes for a forked child. Where fork doesn't work, which
+iOS needs because an app on an iPhone gets EPERM from fork, file.c
+calls a function it never defines, and compiling it fails. The patch
+moves the start of that block to the function only a fork needs.
+
+Platforms: ios
+Sources:
+- Ruby's file.c, lines 307 to 361 and 369, at 4.1.0-preview2
+---
+--- a/file.c
++++ b/file.c
+@@ -307,7 +307,6 @@
+ #ifdef __APPLE__
+ # define NORMALIZE_UTF8PATH 1
+ 
+-# ifdef HAVE_WORKING_FORK
+ static CFMutableStringRef
+ mutable_CFString_new(CFStringRef *s, const char *ptr, rb_len_t len)
+ {
+@@ -320,6 +319,7 @@
+ 
+ #   define mutable_CFString_release(m, s) (CFRelease(m), CFRelease(s))
+ 
++# ifdef HAVE_WORKING_FORK
+ static void
+ rb_CFString_class_initialize_before_fork(void)
+ {

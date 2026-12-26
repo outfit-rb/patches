@@ -1,0 +1,38 @@
+Subject: Make lengths 64 bits in a 64-bit MinGW Ruby
+
+The type of String and Array lengths, rb_len_t, is long unless config.h
+defines SIZEOF_RB_LEN_T as more. Ruby's build with Microsoft's compiler
+defines it as 8 in config.h, and configure never defines it, so a MinGW
+Ruby has 32-bit lengths. RubyInstaller builds ruby-head, and
+rake-compiler-dock its Rubies of 4.1, with -DSIZEOF_RB_LEN_T=8, so an
+extension compiled with either passes 64-bit indices and lengths to a
+Ruby that reads 32 bits, and gets wrong ones, with no error. The patch
+has the generated configure define it as 8 for x64 and aarch64 MinGW
+targets. In config.h, unlike in CPPFLAGS, the width reaches a program
+that embeds Ruby, and an extension built without mkmf, since both
+include it. An extension compiled before the patch has to be compiled
+again.
+
+Platforms: x64-mingw-ucrt, aarch64-mingw-ucrt
+Sources:
+- Ruby's include/ruby/internal/value.h, lines 127 to 173 at 4.1.0-preview2
+- Ruby's win32/Makefile.sub, line 815 at 4.1.0-preview2, which defines the width for Microsoft's compiler, from ruby/ruby 4e746b14fd
+- Ruby's Feature #22400, https://bugs.ruby-lang.org/issues/22400
+- rubyinstaller2-packages, mingw-w64-ruby-head/PKGBUILD, line 62 at 18540397a8
+- rake-compiler-dock, Dockerfile.mri.erb, line 249 at v1.13.0.rc2
+---
+--- a/configure
++++ b/configure
+@@ -12582,6 +12582,12 @@
+      CPPFLAGS="-D__MINGW_USE_VC2005_COMPAT" ;; #(
+   *) :
+      CPPFLAGS="$CPPFLAGS -D__MINGW_USE_VC2005_COMPAT" ;;
++esac
++	case "$target_cpu" in #(
++  x64|aarch64) :
++     printf "%s\n" "#define SIZEOF_RB_LEN_T 8" >>confdefs.h ;; #(
++  *) :
++     ;;
+ esac
+  ;; #(
+   *) :

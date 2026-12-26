@@ -1,0 +1,69 @@
+# The patches each platform's ruby takes, in the order they apply, by
+# their file names in this folder without .patch.
+ios:
+  - psych-given-libyaml
+  - vm-dump-without-system
+  - process-spawn-without-system
+  - process-spawn-chdir-saves-copy
+  - file-apple-cfstring-without-fork
+  - ruby-embed-libruby-path
+  - configure-macos-check-on-macos
+  - file-getgroups-failure
+  - setproctitle-phones
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file
+android:
+  - psych-given-libyaml
+  - configure-android-target-once
+  - configure-android-unversioned-libruby
+  - openssl-android-default-cert-file
+  - ruby-embed-libruby-path
+  - ruby-executed-path-prefix
+  - ruby-embed-source-path
+  - prism-embed-source-path
+  - umask-permission-bits
+  - process-android-unprivileged-ids
+  - dir-iftodt
+  - dir-fdsan-shared-descriptor
+  - compilers-android-tls-alias
+  - setproctitle-phones
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+  - process-fork-child-exit
+x64-mingw-ucrt:
+  - configure-windows-len-64-bits
+  - configure-windows-yjit
+  - ruby-windows-script-name-encoding
+  - ruby-windows-load-path-encoding
+  - openssl-windows-winsock-first
+  - ruby-embed-ssl-cert-file
+  - openssl-windows-bundled-cert-file
+aarch64-mingw-ucrt:
+  - configure-windows-len-64-bits
+  - configure-windows-yjit
+  - ruby-windows-script-name-encoding
+  - ruby-windows-load-path-encoding
+  - openssl-windows-winsock-first
+  - ruby-embed-ssl-cert-file
+  - openssl-windows-bundled-cert-file
+arm64-darwin:
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+x86_64-linux:
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
+aarch64-linux:
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
+x86_64-linux-musl:
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
+  - file-linux-types
+aarch64-linux-musl:
+  - ruby-embed-ssl-cert-file
+  - openssl-bundled-cert-file-fallback
+  - ruby-executed-path-prefix
+  - file-linux-types

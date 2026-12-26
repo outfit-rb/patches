@@ -1,0 +1,35 @@
+Subject: Save a copy of the working folder where a spawn restores it
+
+Where a spawn runs in the parent, as it does in a Ruby built without a
+working fork, process.c saves the working folder to restore it after a
+spawn given chdir:, and hides what it saves with hide_obj, which clears
+the object's class. On every system but Windows, rb_dir_getwd_ospath
+returns the string that dir.c caches for Dir.getwd, so the spawn hid the
+cached string itself. The next Dir.getwd, Dir.pwd, or Pathname.getwd
+then shared a string with no class, and its first method call ended the
+process with [BUG] Segmentation fault at 0x0000000000000000. The patch
+hides a copy, so the cached string keeps its class. Windows' version of
+rb_dir_getwd_ospath returns a new string on each call, so the hidden
+string was never shared there, and the series of Windows' rubies don't
+take this patch.
+
+Platforms: ios
+Sources:
+- Ruby's process.c, rb_execarg_run_options, line 3493, at 4.1.0-preview2
+- Ruby's dir.c, last_cwd, rb_dir_getwd_ospath, and rb_dir_getwd, lines 1620 to 1654, at 4.1.0-preview2
+- Ruby's win32/win32.c, rb_dir_getwd_ospath, lines 5083 to 5089, at 4.1.0-preview2
+---
+--- a/process.c
++++ b/process.c
+@@ -3490,7 +3490,10 @@
+     if (eargp->chdir_given) {
+         if (sargp) {
+             sargp->chdir_given = 1;
+-            sargp->chdir_dir = hide_obj(rb_dir_getwd_ospath());
++            /* rb_dir_getwd_ospath returns the string that dir.c caches,
++               and hide_obj clears the class of what it is given, so a
++               later Dir.getwd would share a string with no class. */
++            sargp->chdir_dir = hide_obj(rb_str_dup(rb_dir_getwd_ospath()));
+         }
+         if (chdir(RSTRING_PTR(eargp->chdir_dir)) == -1) { /* async-signal-safe */
+             ERRMSG("chdir");

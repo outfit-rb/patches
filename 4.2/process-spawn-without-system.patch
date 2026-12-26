@@ -1,0 +1,48 @@
+Subject: Fail a spawn with EPERM where the C library has no system()
+
+Without a working fork, which iOS has to be built with because an app on
+an iPhone gets EPERM from fork, Ruby's rb_spawn_process starts a program
+with the C library's system(). iOS marks system() unavailable, and
+configure is told so (ac_cv_func_system=no), so that call doesn't
+compile. The patch calls system() only where configure found it, and
+otherwise fails the spawn as an app on an iPhone fails to start a
+program: errno is EPERM, which fork, posix_spawn, and execve return
+there, and $? is exit status 127, as for a program that can't be
+started. Process.spawn then raises Errno::EPERM, and Kernel#system
+returns nil.
+
+Platforms: ios
+Sources:
+- Ruby's process.c, rb_spawn_process, lines 4482 to 4534, at 4.1.0-preview2
+- outfit-rb/build-tools#82: fork, posix_spawn, and execve returning EPERM in an app on an iPhone 12 mini with iOS 27.2.1
+- Apple's iPhoneOS SDK in Xcode 26.5, usr/include/_stdlib.h, where system() is declared __IOS_PROHIBITED
+---
+--- a/process.c
++++ b/process.c
+@@ -4486,7 +4486,7 @@
+ #if !defined HAVE_WORKING_FORK || USE_SPAWNV
+     VALUE prog;
+     struct rb_execarg sarg;
+-# if !defined HAVE_SPAWNV
++# if !defined HAVE_SPAWNV && defined HAVE_SYSTEM
+     int status;
+ # endif
+ #endif
+@@ -4517,10 +4517,16 @@
+     if (pid == -1) {
+         rb_last_status_set(0x7f << 8, pid);
+     }
+-# else
++# elif defined HAVE_SYSTEM
+     status = system(rb_execarg_commandline(eargp, &prog));
+     pid = 1;			/* dummy */
+     rb_last_status_set((status & 0xff) << 8, pid);
++# else
++    /* An app on an iPhone gets EPERM from every call that starts a
++       program, and iOS marks system() unavailable. */
++    pid = -1;
++    errno = EPERM;
++    rb_last_status_set(0x7f << 8, pid);
+ # endif
+ 
+     if (eargp->waitpid_state) {

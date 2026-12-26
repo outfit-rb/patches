@@ -1,0 +1,23 @@
+Subject: Name Android once in an Android target's platform
+
+configure appends -android to the target system even when it already
+names Android, so a --host of aarch64-linux-android gives a
+RUBY_PLATFORM of aarch64-linux-android-android. The patch guards the
+line in the generated configure, which then needs no autoreconf.
+
+Platforms: android
+Sources:
+- Ruby's configure.ac, line 617 at 4.1.0-preview1
+- termux-packages, packages/ruby/android-sdk-level.patch, which guards the same line
+---
+--- a/configure
++++ b/configure
+@@ -9973,7 +9973,7 @@
+ 
+ 	{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+     printf "%s\n" "${msg_result_yes}yes${msg_reset}" >&6 ; }
+-	target_os=${target_os}-android
++	case $target_os in *android*) ;; *) target_os=${target_os}-android ;; esac
+ 	if test "x$cross_compiling" = xno
+ then :
+ 

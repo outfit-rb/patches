@@ -1,0 +1,24 @@
+Subject: Let an Android embedder name the file parse.y's reader reads
+
+The same as prism-embed-source-path.patch, in the reader that
+--parser=parse.y reads every file with, and Prism the main script's
+DATA, open_load_file. It uses that patch's ruby_embed_source_path.
+
+Platforms: android
+Sources:
+- Ruby's ruby.c, open_load_file, lines 2914 to 2984 at 4.1.0-preview1
+---
+--- a/ruby.c
++++ b/ruby.c
+@@ -2945,6 +2945,11 @@
+ #endif
+             0);
+         int mode = MODE_TO_LOAD;
++#ifdef __ANDROID__
++        char embed_source[4096];
++        extern int (*ruby_embed_source_path)(const char *, char *, size_t);
++        if (ruby_embed_source_path && ruby_embed_source_path(fname, embed_source, sizeof embed_source)) fname = embed_source;
++#endif
+ #if defined DOSISH || defined __CYGWIN__
+ # define isdirsep(x) ((x) == '/' || (x) == '\\')
+         {

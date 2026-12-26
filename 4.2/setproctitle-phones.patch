@@ -1,0 +1,80 @@
+Subject: Write $0 where a phone's kernel reads a process's name
+
+$0= and Process.setproctitle write the title over the argv Ruby was
+started with. A phone's app hands Ruby an argv it allocates, so the title
+went nowhere the system looks. On Android the kernel names the process's
+own argument area in /proc/self/stat, where Android's setArgv0 writes a
+process's name, and the patch writes the title there, on into the
+environment's strings where they follow it. On iOS, Darwin keeps the
+process's own argv for anyone to find, and the patch writes over that.
+
+Platforms: ios, android
+Sources:
+- Ruby's missing/setproctitle.c, lines 155 to 232 at 4.1.0-preview1
+- Android, core/jni/AndroidRuntime.cpp, setArgv0, lines 328 to 347 at android-14.0.0_r1
+- proc(5), /proc/PID/stat, fields 48 to 51
+- Linux, fs/proc/base.c, get_mm_cmdline, lines 313 to 320 at v6.12
+- Apple's crt_externs.h, _NSGetArgc and _NSGetArgv
+---
+--- a/missing/setproctitle.c
++++ b/missing/setproctitle.c
+@@ -113,9 +113,49 @@
+ static char **alloc_environ = NULL;
+ #endif
+ 
++#if ALLOCATE_ENVIRON && defined(__APPLE__)
++#include <crt_externs.h>
++#endif
++#if ALLOCATE_ENVIRON && defined(__ANDROID__)
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++/* Where argv[0] is not in the process's own argument area, as
++   an Android app's Ruby's is not, the title goes into that area, which
++   the kernel names in /proc/self/stat, as Android's setArgv0 puts a
++   process's name there. */
++static void
++use_process_argument_area(const char *argv0)
++{
++    char stat[2048];
++    unsigned long start, end, env_start, env_end;
++    FILE *file = fopen("/proc/self/stat", "re");
++    if (file == NULL) return;
++    size_t size = fread(stat, 1, sizeof(stat) - 1, file);
++    fclose(file);
++    stat[size] = 0;
++    char *field = strrchr(stat, ')');
++    for (int number = 3; field != NULL && number <= 48; number++) field = strchr(field + 1, ' ');
++    if (field == NULL || sscanf(field, "%lu %lu %lu %lu", &start, &end, &env_start, &env_end) != 4 || end <= start) return;
++    if ((uintptr_t)argv0 >= start && (uintptr_t)argv0 < end) return;
++    argv_start = (char *)start;
++    argv_len = argv_env_len = end - start;
++    /* As Linux's Ruby writes on into the environment's strings, which
++       compat_init_setproctitle has copied, where the kernel reads a
++       title on into them: when they follow the arguments. */
++    if (env_start == end && env_end > env_start) argv_env_len = env_end - start;
++}
++#endif
++
+ void
+ compat_init_setproctitle(int argc, char *argv[])
+ {
++#if ALLOCATE_ENVIRON && defined(__APPLE__)
++	if (*_NSGetArgv() != NULL && argv != *_NSGetArgv()) {
++		argc = *_NSGetArgc();
++		argv = *_NSGetArgv();
++	}
++#endif
+ #if ALLOCATE_ENVIRON
+ 	extern char **environ;
+ 	char *lastargv = NULL;
+@@ -168,6 +208,9 @@
+ 	for (i = 0; envp[i] != NULL; i++)
+ 		alloc_environ[i] = environ[i] = ruby_strdup(envp[i]);
+ 	alloc_environ[i] = environ[i] = NULL;
++#if defined(__ANDROID__)
++	use_process_argument_area(argv[0]);
++#endif
+ #endif /* SPT_REUSEARGV */
+ }
+ 
